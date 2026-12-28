@@ -62,7 +62,23 @@
         },
         "view": "Local files view",
         "albumsView": "Albums",
-        "songsView": "Songs"
+        "songsView": "Songs",
+        "sync": {
+            "title": "Sync with Monochrome for iPhone",
+            "description": "Share your local music folder on this Wi-Fi network so albums and songs appear in the iPhone app.",
+            "chooseFolder": "Choose Music Folder",
+            "chooseDifferent": "Change Folder",
+            "scanning": "Scanning {{folder}}…",
+            "ready_one": "{{folder}} · {{count}} album · {{tracks}} files",
+            "ready_other": "{{folder}} · {{count}} albums · {{tracks}} files",
+            "address": "Address",
+            "pairingCode": "Pairing code",
+            "copy": "Copy",
+            "copied": "Copied to clipboard",
+            "rescan": "Rescan",
+            "stop": "Stop sharing",
+            "instructions": "On your iPhone, open Monochrome → Library → Local Files and enter this address and pairing code."
+        }
     },
     "liked": {
         "empty": {

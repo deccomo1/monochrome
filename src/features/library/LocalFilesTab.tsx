@@ -11,6 +11,7 @@ import { errorMessage } from '@/lib/error';
 import { getTrackArtists } from '@/lib/track';
 import { useLocalFiles } from '@/stores/localFiles';
 import { Button, EmptyState, MediaGrid, Spinner, TextLink, ToggleGroup, toast } from '@/ui';
+import { DesktopSyncPanel } from './DesktopSyncPanel';
 import styles from './Library.module.css';
 import { LocalTrackList } from './LocalTrackList';
 import { useLocalView } from './localView';
@@ -60,33 +61,37 @@ function LocalFiles({ query }: { query: string }) {
         report(initLocalFiles());
     }, []);
 
-    if (status === 'idle') return null;
+    if (status === 'idle') return <DesktopSyncPanel />;
     if (status === 'empty' || status === 'locked' || (status === 'ready' && !all.length))
         return (
-            <EmptyState
-                icon={<FolderOpen />}
-                title={
-                    status === 'ready'
-                        ? t('library.local.noAudioFiles', { folder })
-                        : t('library.local.playFromDevice')
-                }
-                description={t('library.local.selectDescription')}
-                action={
-                    status === 'locked' ? (
-                        <Button variant="primary" onClick={() => report(loadSavedFolder())}>
-                            {t('library.local.loadFolder', { folder })}
-                        </Button>
-                    ) : (
-                        <Button variant="primary" onClick={choose}>
-                            {status === 'ready' ? t('library.local.changeFolder') : t('library.local.selectFolder')}
-                        </Button>
-                    )
-                }
-            />
+            <>
+                <DesktopSyncPanel />
+                <EmptyState
+                    icon={<FolderOpen />}
+                    title={
+                        status === 'ready'
+                            ? t('library.local.noAudioFiles', { folder })
+                            : t('library.local.playFromDevice')
+                    }
+                    description={t('library.local.selectDescription')}
+                    action={
+                        status === 'locked' ? (
+                            <Button variant="primary" onClick={() => report(loadSavedFolder())}>
+                                {t('library.local.loadFolder', { folder })}
+                            </Button>
+                        ) : (
+                            <Button variant="primary" onClick={choose}>
+                                {status === 'ready' ? t('library.local.changeFolder') : t('library.local.selectFolder')}
+                            </Button>
+                        )
+                    }
+                />
+            </>
         );
 
     return (
         <>
+            <DesktopSyncPanel />
             <div className={styles.listActions}>
                 <CollectionActions playback={playback} playLabel={t('common.actions.play')}>
                     <Button onClick={choose} disabled={status === 'scanning'}>
