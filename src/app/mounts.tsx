@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { attachDesktopLog, attachDesktopTray, attachDiscordPresence } from '@/engine/desktop';
 import { registerChallengeSolver } from '@/engine/api/session';
 import { attachListeningTracker } from '@/engine/listening/tracker';
+import { attachLocalFilesToQueue } from '@/engine/local/playlists';
 import { initOffline } from '@/engine/offline/library';
 import { createPlaybackController, createPlaybackEvents } from '@/engine/playback/adapters';
 import { getPlayer } from '@/engine/playback/player';
@@ -126,6 +127,7 @@ const usePlaybackEngine = () => {
             attachDesktopTray(),
             attachDesktopLog(player),
             attachOfflinePlaylistSync(),
+            attachLocalFilesToQueue(player),
             installShortcuts(shortcutActions),
         ];
         void useAuth.getState().refresh();

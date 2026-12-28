@@ -74,13 +74,14 @@ function RecommendationList({ playlist, query, tracks }: RecommendationListProps
 export function RecommendedTracks({ playlist }: { playlist: UserPlaylist }) {
     const { t } = useTranslation();
     const [round, setRound] = useState(0);
-    const seeds = playlist.tracks;
+    // Local files have no catalog id; only use streaming tracks as recommendation seeds.
+    const seeds = playlist.tracks.filter((track) => track.source.type !== 'local');
     const query = useQuery(seeds.length ? `playlist-recs:${playlist.id}:${round}` : null, () =>
         recommendedTracks(seeds, { limit: 20, skipCache: round > 0 })
     );
     if (!seeds.length) return null;
 
-    const inPlaylist = new Set(seeds.map((track) => track.id));
+    const inPlaylist = new Set(playlist.tracks.map((track) => track.id));
     const tracks = (query.data ?? []).filter((track) => !inPlaylist.has(track.id));
     return (
         <Section

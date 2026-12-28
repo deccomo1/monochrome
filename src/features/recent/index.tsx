@@ -1,10 +1,13 @@
 import { History, Trash2 } from 'lucide-react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { hydrateLocalTracks } from '@/engine/local/hydrate';
 import { ConnectedTrackList } from '@/features/shared';
 import { i18n } from '@/i18n';
 import { formatTime } from '@/i18n/format';
 import { errorMessage } from '@/lib/error';
 import { useLibrary } from '@/stores/library';
+import { useLocalFiles } from '@/stores/localFiles';
 import { Button, confirm, EmptyState, PageHeader, Section, toast, TrackListSkeleton } from '@/ui';
 import { groupByDay, type DayGroup } from './groupByDay';
 import styles from './Recent.module.css';
@@ -60,7 +63,14 @@ export default function RecentPage() {
     const { t } = useTranslation();
     const loaded = useLibrary((state) => state.loaded);
     const history = useLibrary((state) => state.history);
-    const groups = groupByDay(history);
+    const localTracks = useLocalFiles((state) => state.tracks);
+    const localReady = useLocalFiles((state) => state.status === 'ready');
+    // Re-attach live local files so tracks played from the local library stay playable here.
+    const groups = useMemo(() => {
+        const grouped = groupByDay(history);
+        if (!localReady) return grouped;
+        return grouped.map((group) => ({ ...group, tracks: hydrateLocalTracks(group.tracks, localTracks) }));
+    }, [history, localReady, localTracks]);
 
     return (
         <>

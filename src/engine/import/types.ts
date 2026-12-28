@@ -1,3 +1,5 @@
+import type { Track } from '../types';
+
 export interface ImportProgress {
     current: number;
     total: number;
@@ -26,4 +28,6 @@ export interface ImportOptions {
     retryDelayMs?: number;
     strictArtistMatch?: boolean;
     strictAlbumMatch?: boolean;
+    /** Scanned local files to check before searching the online catalog. */
+    localTracks?: readonly Track[];
 }

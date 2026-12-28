@@ -30,17 +30,21 @@ interface Library extends SeedSources {
     playlists: readonly (readonly Track[])[];
 }
 
+const catalogOnly = (tracks: readonly Track[]): Track[] =>
+    tracks.filter((track) => track.source.type !== 'local');
+
 const loadLibrary = async (): Promise<Library> => {
     const [favorites, playlists, history] = await Promise.all([
         getFavorites('track'),
         getPlaylists({ includeTracks: true }),
         getHistory(),
     ]);
+    const catalogHistory = catalogOnly(history.map((e) => e.track));
     return {
-        favoriteTracks: favorites,
-        playlists: playlists.map((p) => p.tracks),
-        playlistTracks: playlists.flatMap((p) => p.tracks),
-        history: history.map((e) => e.track),
+        favoriteTracks: catalogOnly(favorites),
+        playlists: playlists.map((p) => catalogOnly(p.tracks)),
+        playlistTracks: playlists.flatMap((p) => catalogOnly(p.tracks)),
+        history: catalogHistory,
     };
 };
 

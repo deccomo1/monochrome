@@ -31,8 +31,9 @@ function RadioToggle() {
             aria-pressed={radio}
             onClick={() => {
                 const player = usePlayer.getState();
+                const seed = player.track && player.track.source.type !== 'local' ? [player.track] : [];
                 if (radio) player.disableRadio();
-                else void player.enableRadio(player.track ? [player.track] : []);
+                else void player.enableRadio(seed);
             }}
         />
     );
@@ -43,6 +44,7 @@ export function QueuePanel() {
     const items = useQueue((state) => state.items);
     const tracks = items.map((item) => item.track);
     const empty = items.length === 0;
+    const downloadable = tracks.some((track) => track.source.type !== 'local');
     return (
         <>
             <PanelHeader
@@ -57,18 +59,22 @@ export function QueuePanel() {
                         <RadioToggle />
                         {!empty && (
                             <>
-                                <IconButton
-                                    label={t('player.queue.download')}
-                                    icon={<Download />}
-                                    size="sm"
-                                    onClick={() => downloadTracks(tracks)}
-                                />
-                                <IconButton
-                                    label={t('player.queue.likeAll')}
-                                    icon={<Heart />}
-                                    size="sm"
-                                    onClick={() => likeTracks(tracks)}
-                                />
+                                {downloadable && (
+                                    <>
+                                        <IconButton
+                                            label={t('player.queue.download')}
+                                            icon={<Download />}
+                                            size="sm"
+                                            onClick={() => downloadTracks(tracks)}
+                                        />
+                                        <IconButton
+                                            label={t('player.queue.likeAll')}
+                                            icon={<Heart />}
+                                            size="sm"
+                                            onClick={() => likeTracks(tracks)}
+                                        />
+                                    </>
+                                )}
                                 <IconButton
                                     label={t('player.queue.addToPlaylist')}
                                     icon={<ListPlus />}

@@ -33,7 +33,8 @@ export const collageImages = (tracks: readonly Pick<StoredTrack, 'album'>[]): st
 const withMetadata = (playlist: UserPlaylist): UserPlaylist => ({
     ...playlist,
     numberOfTracks: playlist.tracks.length,
-    images: playlist.cover ? [] : collageImages(playlist.tracks),
+    // Local cover art uses blob URLs that die with the session; don't persist them.
+    images: playlist.cover ? [] : collageImages(playlist.tracks).filter((cover) => !cover.startsWith('blob:')),
 });
 
 const save = async (playlist: UserPlaylist, action: 'create' | 'update'): Promise<UserPlaylist> => {

@@ -52,11 +52,16 @@ export const startRadio = async (track: Track): Promise<void> => {
     });
 };
 
+// Local files are already on disk and have no catalog id to fetch or like.
+const catalogTracks = (tracks: readonly Track[]): Track[] =>
+    tracks.filter((track) => track.source.type !== 'local');
+
 export const downloadTracks = async (tracks: readonly Track[]): Promise<void> => {
     const { downloadTrack, downloadCollection } = useDownloads.getState();
-    const [first] = tracks;
+    const eligible = catalogTracks(tracks);
+    const [first] = eligible;
     if (!first) return;
-    await (tracks.length === 1 ? downloadTrack(first) : downloadCollection(queuePlan(tracks)));
+    await (eligible.length === 1 ? downloadTrack(first) : downloadCollection(queuePlan(eligible)));
 };
 
 export const copyLink = async (path: string): Promise<void> => {
@@ -100,7 +105,9 @@ export const toggleLike = async <K extends FavoriteKind>(kind: K, item: Favorite
 };
 
 export const likeTracks = async (tracks: readonly Track[]): Promise<void> => {
-    const fresh = await addFavorites('track', tracks);
+    const eligible = catalogTracks(tracks);
+    if (!eligible.length) return;
+    const fresh = await addFavorites('track', eligible);
     fresh.forEach((track) => loveOnLike(track, SCROBBLERS, reportScrobble));
     toast.success(fresh.length ? likedMessage(fresh) : i18n.t('shared.actions.alreadyLiked'));
 };

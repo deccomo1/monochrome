@@ -9,6 +9,7 @@ import {
     type PlaylistFormat,
     type ProgressHandler,
 } from '@/engine/import';
+import { readyLocalTracks } from '@/engine/local/library';
 import type { PlaylistLink, Track } from '@/engine/types';
 import { i18n } from '@/i18n';
 import { formatList } from '@/i18n/format';
@@ -61,7 +62,16 @@ export const runImport = async (
         const result = await importPlaylistFile(kind, text, { onProgress, signal });
         return { tracks: result.tracks, missing: result.missingTracks, failed: result.failed, librarySummary: null };
     }
-    const result = await importCsv(text, { onProgress, signal, strictArtistMatch: true, strictAlbumMatch });
+    // CSV imports search the scanned local folder as well (except Liked Tracks,
+    // which only accepts catalog tracks). Waits for a running local scan.
+    const localTracks = toLiked ? [] : await readyLocalTracks();
+    const result = await importCsv(text, {
+        onProgress,
+        signal,
+        strictArtistMatch: true,
+        strictAlbumMatch,
+        localTracks,
+    });
     const missing = result.missingItems.map((item) => ({
         title: item.title,
         artist: item.artist,

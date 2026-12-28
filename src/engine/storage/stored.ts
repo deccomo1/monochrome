@@ -41,6 +41,11 @@ export interface StoredTrack {
     isTracker?: boolean | null;
     trackerInfo?: Partial<TrackerInfo> | null;
     audioUrl?: string | null;
+    isLocal?: boolean | null;
+    localPath?: string | null;
+    folder?: string | null;
+    albumArtist?: string | null;
+    albumTagged?: boolean | null;
     isPodcast?: boolean | null;
     enclosureUrl?: string | null;
     enclosureType?: string | null;

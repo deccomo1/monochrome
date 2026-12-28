@@ -57,6 +57,12 @@ const trackerInfo = (raw: Partial<TrackerInfo> | null | undefined): TrackerInfo 
     availableLength: raw?.availableLength ?? '',
 });
 
+const storedLocalPath = (raw: StoredTrack): string => {
+    if (typeof raw.localPath === 'string' && raw.localPath.trim()) return raw.localPath;
+    const id = String(raw.id ?? '');
+    return id.startsWith('local-') ? id.slice('local-'.length) : '';
+};
+
 const decodeSource = (raw: StoredTrack): TrackSource => {
     const id = String(raw.id);
     if (raw.isTracker || id.startsWith('tracker-')) {
@@ -72,6 +78,21 @@ const decodeSource = (raw: StoredTrack): TrackSource => {
             publishedAt: Number(raw.publishedAt) || 0,
         };
     }
+    if (raw.isLocal || id.startsWith('local-')) {
+        // No audio URL is persisted for local files: the live track from the
+        // folder scan is re-attached whenever the playlist/queue loads.
+        const localPath = storedLocalPath(raw);
+        const folder =
+            raw.folder ?? (localPath.includes('/') ? localPath.slice(0, localPath.lastIndexOf('/')) : '');
+        return {
+            type: 'local',
+            audioUrl: '',
+            localPath,
+            folder,
+            albumArtist: raw.albumArtist ?? null,
+            albumTagged: raw.albumTagged ?? undefined,
+        };
+    }
     return { type: 'catalog' };
 };
 
@@ -84,6 +105,15 @@ const encodeSource = (source: TrackSource): Partial<StoredTrack> => {
             enclosureType: source.mimeType,
             feedId: source.feedId,
             publishedAt: source.publishedAt,
+        };
+    }
+    if (source.type === 'local') {
+        return {
+            isLocal: true,
+            localPath: source.localPath || null,
+            folder: source.folder ?? '',
+            albumArtist: source.albumArtist ?? null,
+            albumTagged: source.albumTagged,
         };
     }
     return {};
@@ -134,6 +164,13 @@ export const decodeTrack = (raw: StoredTrack): Track => {
     };
 };
 
+const storedCover = (track: Track): string | null => {
+    const cover = track.album?.cover ?? null;
+    // Local cover art is a session-only blob URL; the live cover is re-attached on load.
+    if (track.source.type === 'local' && cover?.startsWith('blob:')) return null;
+    return cover;
+};
+
 export const encodeTrack = (track: Track): StoredTrack => ({
     id: track.id,
     title: track.title,
@@ -145,7 +182,7 @@ export const encodeTrack = (track: Track): StoredTrack => ({
         ? {
               id: track.album.id,
               title: track.album.title,
-              cover: track.album.cover,
+              cover: storedCover(track),
               releaseDate: track.album.releaseDate,
               label: track.album.label,
               copyright: track.album.copyright,

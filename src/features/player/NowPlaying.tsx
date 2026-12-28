@@ -122,7 +122,7 @@ function MediaSection({ track, cover, className, controlsClassName, idle, onExit
             <div className={clsx(styles.controls, controlsClassName)} data-idle-hold="">
                 <SeekBar />
                 <div className={styles.buttons}>
-                    <LikeButton kind="track" item={track} size="md" />
+                    {track.source.type !== 'local' && <LikeButton kind="track" item={track} size="md" />}
                     <TransportControls size="lg" />
                     <AddToPlaylistButton track={track} />
                 </div>

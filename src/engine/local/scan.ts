@@ -61,6 +61,7 @@ export const fileToTrack = async (file: File, path: string): Promise<Track> => {
         source: {
             type: 'local',
             audioUrl,
+            localPath: path,
             ...(probe && { probe }),
             albumArtist: tags?.albumArtist ?? null,
             folder,

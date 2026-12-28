@@ -79,6 +79,29 @@ const restore = async (): Promise<void> => {
 
 export const initLocalFiles = (): Promise<void> => (initializing ??= restore());
 
+/**
+ * Start the local-folder scan if needed and wait until it settles. Returns the
+ * live local tracks (with fresh blob audio/cover URLs), or an empty list when
+ * no folder is available or access is still locked.
+ */
+export const readyLocalTracks = async (): Promise<readonly Track[]> => {
+    try {
+        await initLocalFiles();
+    } catch {
+        // A failed restore leaves the snapshot empty; callers treat that as no local files.
+    }
+    while (snapshot.status === 'scanning') {
+        await new Promise<void>((resolve) => {
+            const off = subscribeLocalFiles(() => {
+                if (snapshot.status === 'scanning') return;
+                off();
+                resolve();
+            });
+        });
+    }
+    return snapshot.tracks;
+};
+
 export const loadSavedFolder = async (): Promise<void> => {
     if (handle && (await permitted(handle, true))) await scan(handle);
 };

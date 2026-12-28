@@ -7,7 +7,7 @@ import { readCsvDocument } from './csv';
 import { importCsv, isLibraryImport } from './csv-import';
 import { parseJspf, parseM3u, parseXmlPlaylist, parseXspf } from './formats';
 import { importToLibrary, importToLiked } from './library';
-import { findBestMatch, stringSimilarity } from './match';
+import { findBestMatch, findLocalTrackMatch, stringSimilarity } from './match';
 import { missingTracksCsv, missingTracksFilename, missingTracksText } from './missing';
 import { importPlaylistFile } from './playlist';
 import type { ImportSearch } from './search';
@@ -119,6 +119,93 @@ describe('matching', () => {
         expect(findBestMatch([clean, dirty], query)).toBe(dirty);
         expect(findBestMatch([censored], query)).toBeNull();
         expect(findBestMatch([clean], query)).toBe(clean);
+    });
+});
+
+const localTrack = (
+    path: string,
+    title: string,
+    artist: string,
+    album: string,
+    extra: Partial<Track> = {}
+): Track => ({
+    ...track(`local-${path}`, title, artist),
+    album: { id: '', title: album, cover: 'blob:cover', releaseDate: null, label: null, copyright: null },
+    source: { type: 'local', audioUrl: 'blob:audio', localPath: path, folder: '', albumTagged: album !== 'Unknown Album' },
+    ...extra,
+});
+
+describe('local file matching', () => {
+    test('findLocalTrackMatch matches title, artist, album and ISRC', () => {
+        const local = localTrack('Graduation/01.flac', 'Flashing Lights', 'Kanye West', 'Graduation', {
+            isrc: 'USUM70742393',
+        });
+        expect(findLocalTrackMatch([local], { title: 'Flashing Lights', artist: 'Kanye West', album: 'Graduation' })).toBe(
+            local
+        );
+        expect(findLocalTrackMatch([local], { title: 'Other', artist: 'Nobody', isrc: 'USUM70742393' })).toBe(local);
+        expect(findLocalTrackMatch([local], { title: 'Flashing Lights', artist: 'Someone Else' })).toBeNull();
+        expect(
+            findLocalTrackMatch(
+                [local],
+                { title: 'Flashing Lights', artist: 'Kanye West', album: 'Other Album' },
+                { strictArtistMatch: true, strictAlbumMatch: true }
+            )
+        ).toBeNull();
+    });
+
+    test('findLocalTrackMatch falls back to a title match for untagged files', () => {
+        const untagged = localTrack('untagged.mp3', 'Untagged Song', 'Unknown Artist', 'Unknown Album', {
+            artists: [{ id: '', name: 'Unknown Artist' }],
+        });
+        expect(findLocalTrackMatch([untagged], { title: 'Untagged Song', artist: 'Some Artist', album: 'Some Album' })).toBe(
+            untagged
+        );
+        expect(findLocalTrackMatch([untagged], { title: 'Other Song', artist: 'Some Artist' })).toBeNull();
+    });
+
+    test('importCsv resolves rows against local files before searching the catalog', async () => {
+        const local = localTrack('Graduation/01.flac', 'Flashing Lights', 'Kanye West', 'Graduation');
+        const remote = track('remote-1', 'Streaming Song', 'API Artist');
+        const search = fakeSearch([remote]);
+        const result = await importCsv(
+            'Track Name,Artist Name(s),Album,Playlist Name\n' +
+                '"Flashing Lights","Kanye West","Graduation","Mix"\n' +
+                '"Streaming Song","API Artist","API Album","Mix"',
+            { search, retryDelayMs: 0, strictArtistMatch: true, localTracks: [local] }
+        );
+        expect(result.tracks.map((item) => item.id)).toEqual([local.id, remote.id]);
+        expect(result.playlists.get('Mix')?.map((item) => item.id)).toEqual([local.id, remote.id]);
+        expect(search.queries).toEqual(['"Streaming Song" API Artist']);
+        expect(result.missingItems).toEqual([]);
+    });
+
+    test('importCsv matches untagged local files without calling the catalog', async () => {
+        const untagged = localTrack('untagged.mp3', 'Untagged Song', 'Unknown Artist', 'Unknown Album');
+        const search = fakeSearch([]);
+        const result = await importCsv('Track Name,Artist,Album,Playlist Name\nUntagged Song,Some Artist,Some Album,Mix', {
+            search,
+            retryDelayMs: 0,
+            strictArtistMatch: true,
+            localTracks: [untagged],
+        });
+        expect(result.tracks.map((item) => item.id)).toEqual([untagged.id]);
+        expect(search.queries).toEqual([]);
+    });
+
+    test('importCsv keeps local matches out of favorites in library imports', async () => {
+        const local = localTrack('Graduation/01.flac', 'Flashing Lights', 'Kanye West', 'Graduation');
+        const remote = track('remote-1', 'Stronger', 'Kanye West');
+        const search = fakeSearch([remote]);
+        const result = await importCsv(
+            'Type,Track Name,Artist,Album,Playlist Name\n' +
+                'Favorite Track,Flashing Lights,Kanye West,Graduation,Mix A\n' +
+                'Favorite Track,Stronger,Kanye West,Graduation,Mix B',
+            { search, retryDelayMs: 0, strictArtistMatch: true, localTracks: [local] }
+        );
+        expect(result.playlists.get('Mix A')?.map((item) => item.id)).toEqual([local.id]);
+        expect(result.playlists.get('Mix B')?.map((item) => item.id)).toEqual(['remote-1']);
+        expect([...result.favorites.track]).toEqual(['remote-1']);
     });
 });
 

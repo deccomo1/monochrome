@@ -1,14 +1,17 @@
 import { getPlaylists } from '@/engine/storage/playlists';
+import type { Track } from '@/engine/types';
 import { useLibrary } from '@/stores/library';
 import type { UserLibrary } from './personalize';
 
 export const loadUserLibrary = async (): Promise<UserLibrary> => {
     const { favorites, favoriteIds, history } = useLibrary.getState();
     const playlists = await getPlaylists({ includeTracks: true });
+    // Local files have no catalog ids, so keep them out of catalog recommendations.
+    const catalogOnly = (tracks: readonly Track[]) => tracks.filter((track) => track.source.type !== 'local');
     return {
-        playlistTracks: playlists.flatMap((playlist) => playlist.tracks),
-        favoriteTracks: favorites.track,
-        history: history.map((entry) => entry.track),
+        playlistTracks: catalogOnly(playlists.flatMap((playlist) => playlist.tracks)),
+        favoriteTracks: catalogOnly(favorites.track),
+        history: catalogOnly(history.map((entry) => entry.track)),
         favoriteAlbumIds: favoriteIds.album,
         favoriteArtistIds: favoriteIds.artist,
     };

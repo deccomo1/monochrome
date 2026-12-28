@@ -4,6 +4,8 @@ import { openAudioUrl } from '@/engine/api/direct-audio';
 import { activeSource, type StreamSource } from '@/engine/api/source-choice';
 import { withPlaybackSession } from '@/engine/api/session';
 import { createMediaUrl, hasMediaServer, releaseMediaUrl } from '@/engine/audio/media-url';
+import { localPathOf } from '@/engine/local/hydrate';
+import { localFilesSnapshot, readyLocalTracks } from '@/engine/local/library';
 import { offlineStream } from '@/engine/offline/library';
 import { UrlPool } from '@/engine/offline/url-pool';
 import type { ListenDescriptor, Quality, StreamProbe, Track } from '@/engine/types';
@@ -59,6 +61,17 @@ const fetchBlobUrl = async (url: string): Promise<string> => {
     }
 };
 
+const liveLocalTrack = (track: Track, localTracks: readonly Track[]): Track | null => {
+    const path = localPathOf(track).toLowerCase();
+    return (
+        localTracks.find((live) => {
+            if (live.source.type !== 'local') return false;
+            if (live.id === track.id) return true;
+            return Boolean(path && localPathOf(live).toLowerCase() === path);
+        }) ?? null
+    );
+};
+
 export const resolveStream = async (
     track: Track,
     quality: Quality,
@@ -66,7 +79,18 @@ export const resolveStream = async (
 ): Promise<StreamInfo> => {
     const source = track.source;
     if (source.type === 'podcast') return directInfo(await openAudioUrl(source.audioUrl));
-    if (source.type === 'local') return directInfo(await localUrl(source.audioUrl));
+    if (source.type === 'local') {
+        let url = source.audioUrl;
+        if (!url) {
+            // A restored queue/playlist entry may not be hydrated yet: resolve the
+            // live file from the local folder scan (waiting if a scan is running).
+            const live =
+                liveLocalTrack(track, localFilesSnapshot().tracks) ?? liveLocalTrack(track, await readyLocalTracks());
+            url = live?.source.type === 'local' ? live.source.audioUrl : '';
+        }
+        if (!url) throw new NoSourceError();
+        return directInfo(await localUrl(url));
+    }
     const offline = await offlineStream(track.id);
     const chosen = activeSource(track.id);
     const saved = offline && { ...directInfo(offline.url), quality: offline.quality, probe: offline.probe };

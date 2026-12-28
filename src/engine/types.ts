@@ -46,6 +46,8 @@ export type TrackSource =
     | {
           type: 'local';
           audioUrl: string;
+          /** Folder-relative path inside the selected music folder. Used to re-attach the live file after reload. */
+          localPath?: string;
           probe?: StreamProbe;
           albumArtist?: string | null;
           folder?: string;

@@ -53,7 +53,7 @@ export function PlayerBar() {
             </div>
             <div className={styles.mobileActions}>
                 <PartyButton />
-                <LikeButton kind="track" item={track} />
+                {track.source.type !== 'local' && <LikeButton kind="track" item={track} />}
                 <PanelToggle view="lyrics" />
                 <AddToPlaylistButton track={track} size="sm" />
                 <SleepTimerButton />

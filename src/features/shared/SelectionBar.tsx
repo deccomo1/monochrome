@@ -15,6 +15,7 @@ export function SelectionBar() {
     const tracks = useSelection(useShallow((state) => selectedTracksOf(state.tracks, state.selected)));
     const complete = useSelection(allSelected);
     if (!tracks.length) return null;
+    const hasCatalogTracks = tracks.some((track) => track.source.type !== 'local');
 
     return (
         <div role="toolbar" aria-label={t('shared.selection.label')} className={styles.bar}>
@@ -31,12 +32,16 @@ export function SelectionBar() {
                 <Button size="sm" pill icon={<ListPlus />} onClick={() => openAddToPlaylist(tracks)}>
                     {t('common.actions.addToPlaylist')}
                 </Button>
-                <Button size="sm" pill icon={<Download />} onClick={() => void downloadTracks(tracks)}>
-                    {t('common.actions.download')}
-                </Button>
-                <Button size="sm" pill icon={<Heart />} onClick={() => void likeTracks(tracks)}>
-                    {t('common.actions.like')}
-                </Button>
+                {hasCatalogTracks && (
+                    <>
+                        <Button size="sm" pill icon={<Download />} onClick={() => void downloadTracks(tracks)}>
+                            {t('common.actions.download')}
+                        </Button>
+                        <Button size="sm" pill icon={<Heart />} onClick={() => void likeTracks(tracks)}>
+                            {t('common.actions.like')}
+                        </Button>
+                    </>
+                )}
             </div>
             {!complete && (
                 <Button size="sm" pill variant="ghost" icon={<CheckCheck />} onClick={selectAll}>

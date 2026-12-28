@@ -180,3 +180,45 @@ export const findBestMatch = (
     }
     return best && best.score >= MIN_SCORE ? best.track : null;
 };
+
+const UNKNOWN_ALBUM = /^unknown album$/i;
+
+/**
+ * Match a CSV/import row against the scanned local files. Uses the regular
+ * matcher first, then falls back to an exact title match for untagged files
+ * whose artist tag is only "Unknown Artist".
+ */
+export const findLocalTrackMatch = (
+    candidates: readonly Track[],
+    query: MatchQuery,
+    options: MatchOptions = {}
+): Track | null => {
+    if (!candidates.length) return null;
+    const match = findBestMatch(candidates, query, options);
+    if (match) return match;
+    if (!query.title) return null;
+
+    const wantedTitle = normalizeForMatch(query.title);
+    if (!wantedTitle) return null;
+    const eligible = candidates.filter((track) => {
+        if (normalizeForMatch(track.title) !== wantedTitle) return false;
+        if (hasUnwantedVersion(track.title, query.title)) return false;
+
+        const names = artistNames(track);
+        const artistLabel = names.join(' ').trim().toLowerCase();
+        const unknownArtist = names.length === 0 || artistLabel === 'unknown artist';
+        if (!unknownArtist && query.artist) {
+            const artistMatches = splitArtists(query.artist).some((target) =>
+                names.some((name) => stringSimilarity(name, target) >= MIN_ARTIST)
+            );
+            if (!artistMatches) return false;
+        }
+
+        if (options.strictAlbumMatch && query.album) {
+            const album = track.album?.title?.trim() ?? '';
+            if (album && !UNKNOWN_ALBUM.test(album) && stringSimilarity(album, query.album) < MIN_ALBUM) return false;
+        }
+        return true;
+    });
+    return preferExplicit(eligible, query.explicit)[0] ?? null;
+};

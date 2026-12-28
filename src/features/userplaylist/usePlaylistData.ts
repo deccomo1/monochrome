@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getPublicPlaylist } from '@/engine/accounts/profile';
+import { resolveLocalTracks } from '@/engine/local/playlists';
 import { refreshSmartPlaylist } from '@/engine/smartplaylists/refresh';
 import { getPlaylist } from '@/engine/storage/playlists';
 import type { Id, UserPlaylist } from '@/engine/types';
 import { toError } from '@/lib/error';
 import { useLibrary } from '@/stores/library';
+import { useLocalFiles } from '@/stores/localFiles';
 
 type PlaylistData =
     | { status: 'loading' }
@@ -16,7 +18,15 @@ type Loaded = { id: Id; version: string | null; data: PlaylistData };
 
 const load = async (id: Id): Promise<PlaylistData> => {
     const local = await getPlaylist(id);
-    if (local) return { status: 'ready', playlist: await refreshSmartPlaylist(local), owned: true };
+    if (local) {
+        const playlist = await refreshSmartPlaylist(local);
+        // Re-attach live local files (audio URL, cover, probe) before rendering/playing.
+        return {
+            status: 'ready',
+            playlist: { ...playlist, tracks: await resolveLocalTracks(playlist.tracks) },
+            owned: true,
+        };
+    }
     const remote = await getPublicPlaylist(id);
     return remote ? { status: 'ready', playlist: remote, owned: false } : { status: 'missing' };
 };
@@ -26,6 +36,9 @@ export function usePlaylistData(id: Id): [PlaylistData, (playlist: UserPlaylist)
         const playlist = state.playlists.find((item) => item.id === id);
         return playlist ? `${playlist.updatedAt}:${playlist.shared?.rev ?? ''}` : null;
     });
+    // Reload once a local folder scan becomes ready so local tracks hydrating
+    // after a locked scan turn playable without a manual refresh.
+    const localTracks = useLocalFiles((state) => (state.status === 'ready' ? state.tracks : null));
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [attempt, setAttempt] = useState(0);
 
@@ -38,7 +51,7 @@ export function usePlaylistData(id: Id): [PlaylistData, (playlist: UserPlaylist)
         return () => {
             cancelled = true;
         };
-    }, [id, version, attempt]);
+    }, [id, version, attempt, localTracks]);
 
     const data: PlaylistData = loaded?.id === id ? loaded.data : { status: 'loading' };
     const replace = (playlist: UserPlaylist) =>

@@ -3,7 +3,15 @@ import { i18n } from '@/i18n';
 import type { MessageKey } from '@/i18n/keys';
 import { isAbortError } from '@/lib/async';
 import { readCsvDocument, type CsvFormat, type CsvItem } from './csv';
-import { findBestMatch, findNamedAlbum, isIsrcMatch, isOnAlbum, searchArtists, searchTitle } from './match';
+import {
+    findBestMatch,
+    findLocalTrackMatch,
+    findNamedAlbum,
+    isIsrcMatch,
+    isOnAlbum,
+    searchArtists,
+    searchTitle,
+} from './match';
 import { patientSearch, resolveAll, type Resolved } from './resolve';
 import { catalogImportSearch, type ImportSearch } from './search';
 import type { ImportOptions, MissingItem, ProgressHandler } from './types';
@@ -34,17 +42,18 @@ type Match = { type: 'track'; item: Track } | { type: 'album'; item: Album } | {
 export type TrackQuery = Pick<CsvItem, 'title' | 'artist' | 'album' | 'isrc' | 'explicit'>;
 
 const findTrack = async (item: TrackQuery, search: ImportSearch, options: CsvOptions): Promise<Track | null> => {
+    const matchOptions = { strictArtistMatch: options.strictArtistMatch, strictAlbumMatch: options.strictAlbumMatch };
+    const query = { title: item.title, artist: item.artist, album: item.album, isrc: item.isrc, explicit: item.explicit };
+    // Check the scanned local folder first: local matches work offline and skip catalog lookups.
+    const local = options.localTracks?.length ? findLocalTrackMatch(options.localTracks, query, matchOptions) : null;
+    if (local) return local;
+
     if (!item.title || !item.artist) {
         if (!item.isrc) return null;
         const hits = await search.tracks(item.isrc, options.signal);
         return hits.find((track) => isIsrcMatch(track.isrc, item.isrc)) ?? null;
     }
-    const match = (candidates: readonly Track[]) =>
-        findBestMatch(
-            candidates,
-            { title: item.title, artist: item.artist, album: item.album, isrc: item.isrc, explicit: item.explicit },
-            { strictArtistMatch: options.strictArtistMatch, strictAlbumMatch: options.strictAlbumMatch }
-        );
+    const match = (candidates: readonly Track[]) => findBestMatch(candidates, query, matchOptions);
     const shorter = searchTitle(item.title);
     const artists = searchArtists(item.artist);
     const searchTitles = async (): Promise<{ hits: Track[]; best: Track | null }> => {
@@ -111,7 +120,9 @@ const findItem = async (item: CsvItem, search: ImportSearch, options: CsvOptions
 };
 
 const addMatch = (result: CsvImportResult, { favorite, playlistName }: CsvItem, match: Match): void => {
-    if (favorite) result.favorites[match.type].add(match.item.id);
+    // Local files live outside the account library, so don't add them to favorites.
+    const localTrack = match.type === 'track' && match.item.source.type === 'local';
+    if (favorite && !localTrack) result.favorites[match.type].add(match.item.id);
     if (match.type === 'album') result.albums.push(match.item);
     else if (match.type === 'artist') result.artists.push(match.item);
     else {

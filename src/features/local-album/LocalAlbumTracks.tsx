@@ -2,7 +2,7 @@ import { Disc3 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LocalAlbum } from '@/engine/local/albums';
 import type { Track } from '@/engine/types';
-import { playTracksFrom, trackTitle, type PlaySource } from '@/features/shared';
+import { playTracksFrom, TrackMenu, trackTitle, type PlaySource } from '@/features/shared';
 import { formatTime } from '@/lib/format';
 import { getTrackArtists } from '@/lib/track';
 import { usePlayer } from '@/stores/player';
@@ -43,6 +43,7 @@ export function LocalAlbumTracks({ album }: { album: LocalAlbum }) {
             active={track.id === currentId}
             playing={track.id === currentId && playing}
             onPlay={() => play(track)}
+            renderMenu={() => <TrackMenu track={track} />}
         />
     );
 

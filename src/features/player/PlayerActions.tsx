@@ -112,9 +112,9 @@ function DownloadControl({ track }: { track: Track }) {
 export function TrackActions({ track }: { track: Track }) {
     return (
         <>
-            <LikeButton kind="track" item={track} />
+            {track.source.type !== 'local' && <LikeButton kind="track" item={track} />}
             <AddToPlaylistButton track={track} size="sm" />
-            <DownloadButton track={track} />
+            {track.source.type !== 'local' && <DownloadButton track={track} />}
         </>
     );
 }

@@ -141,6 +141,7 @@ export function PlaylistActions({ playlist, tracks, owned, sort, onSortChange }:
     const playback = usePlayCollection(source, () => tracks);
     const path = userPlaylistPath(playlist.id);
     const empty = !tracks.length;
+    const downloadable = tracks.filter((track) => track.source.type !== 'local');
     const checking = useLinkCheck((state) => state.checking === playlist.id);
 
     const remove = async () => {
@@ -152,10 +153,15 @@ export function PlaylistActions({ playlist, tracks, owned, sort, onSortChange }:
             playback={playback}
             playLabel={t('common.actions.play')}
             disabled={empty}
-            onDownload={() =>
-                void useDownloads
-                    .getState()
-                    .downloadCollection(playlistPlan(playlist.name, tracks, playlist.id), { cover: playlist.cover })
+            onDownload={
+                downloadable.length
+                    ? () =>
+                          void useDownloads
+                              .getState()
+                              .downloadCollection(playlistPlan(playlist.name, downloadable, playlist.id), {
+                                  cover: playlist.cover,
+                              })
+                    : undefined
             }
             menu={
                 (owned || offlineSupported) && (

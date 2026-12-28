@@ -56,7 +56,7 @@ function RowActions({ track, sortHandle }: { track: Track; sortHandle?: Sortable
                     <GripVertical />
                 </button>
             )}
-            <LikeButton kind="track" item={track} className={styles.like} />
+            {track.source.type !== 'local' && <LikeButton kind="track" item={track} className={styles.like} />}
         </>
     );
 }

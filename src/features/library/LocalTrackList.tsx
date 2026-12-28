@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Track } from '@/engine/types';
-import { coverSrc, playTracksFrom, type PlaySource } from '@/features/shared';
+import { coverSrc, playTracksFrom, TrackMenu, type PlaySource } from '@/features/shared';
 import { formatTime } from '@/lib/format';
 import { getTrackArtists } from '@/lib/track';
 import { usePlayer } from '@/stores/player';
@@ -35,6 +35,7 @@ export function LocalTrackList({ tracks, source }: LocalTrackListProps) {
                     active={track.id === currentId}
                     playing={track.id === currentId && playing}
                     onPlay={() => play(track, index)}
+                    renderMenu={() => <TrackMenu track={track} />}
                 />
             ))}
         </TrackList>

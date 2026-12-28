@@ -103,16 +103,21 @@ function QueueItems({ tracks }: { tracks: readonly Track[] }) {
 
 function BulkTrackMenu({ tracks, onRemove }: { tracks: readonly Track[]; onRemove?: RemoveTracks }) {
     const { t } = useTranslation();
+    const catalog = tracks.some((track) => track.source.type !== 'local');
     return (
         <>
             <MenuLabel>{t('shared.selection.count', { count: tracks.length })}</MenuLabel>
             <QueueItems tracks={tracks} />
-            <MenuItem icon={<Heart />} onSelect={() => void likeTracks(tracks)}>
-                {t('shared.menu.likeAll')}
-            </MenuItem>
-            <MenuItem icon={<Download />} onSelect={() => void downloadTracks(tracks)}>
-                {t('common.actions.download')}
-            </MenuItem>
+            {catalog && (
+                <>
+                    <MenuItem icon={<Heart />} onSelect={() => void likeTracks(tracks)}>
+                        {t('shared.menu.likeAll')}
+                    </MenuItem>
+                    <MenuItem icon={<Download />} onSelect={() => void downloadTracks(tracks)}>
+                        {t('common.actions.download')}
+                    </MenuItem>
+                </>
+            )}
             {onRemove && <RemoveFromPlaylistItem onSelect={() => onRemove(tracks)} />}
         </>
     );
@@ -248,7 +253,23 @@ function BlockItems({ track }: { track: Track }) {
 }
 
 export function TrackMenu({ track, selection, onRemove }: TrackMenuProps) {
+    const { t } = useTranslation();
     if (selection && selection.length > 1) return <BulkTrackMenu tracks={selection} onRemove={onRemove} />;
+
+    // Local files live outside the catalog and the account library: only queue,
+    // playlist and info actions apply.
+    if (track.source.type === 'local') {
+        return (
+            <>
+                <QueueItems tracks={[track]} />
+                {onRemove && <RemoveFromPlaylistItem onSelect={() => onRemove([track])} />}
+                <MenuSeparator />
+                <MenuItem icon={<Info />} onSelect={() => openTrackInfo(track)}>
+                    {t('shared.menu.trackInfo')}
+                </MenuItem>
+            </>
+        );
+    }
 
     return (
         <>

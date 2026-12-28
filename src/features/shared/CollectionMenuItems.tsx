@@ -78,9 +78,15 @@ export function CollectionMenuItems({
                 <MenuItem
                     icon={<Download />}
                     onSelect={() =>
-                        void withTracks(load, (tracks) =>
-                            useDownloads.getState().downloadCollection(plan(tracks), { cover })
-                        )()
+                        void withTracks(load, (tracks) => {
+                            // Local files are already on disk; only stream catalog tracks.
+                            const eligible = tracks.filter((track) => track.source.type !== 'local');
+                            if (!eligible.length) {
+                                toast.warning(i18n.t('shared.offline.nothingEligible'));
+                                return;
+                            }
+                            return useDownloads.getState().downloadCollection(plan(eligible), { cover });
+                        })()
                     }
                 >
                     {t('common.actions.download')}
