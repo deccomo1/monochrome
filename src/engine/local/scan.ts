@@ -69,14 +69,50 @@ export const fileToTrack = async (file: File, path: string): Promise<Track> => {
     };
 };
 
+const warnUnreadable = (path: string, error: unknown): void => {
+    console.warn(`[local] Skipping unreadable entry "${path}"`, error);
+};
+
+// Some filesystem entries cannot be opened by the File System Access API on
+// Windows (for example paths longer than MAX_PATH, or entries removed while
+// scanning). Skip those entries/subtrees instead of aborting the whole scan.
 export async function* walkAudioFiles(
     directory: FileSystemDirectoryHandle,
     prefix = ''
 ): AsyncGenerator<{ file: File; path: string }> {
-    for await (const entry of directory.values()) {
+    let iterator: AsyncIterator<FileSystemHandle>;
+    try {
+        iterator = directory.values();
+    } catch (error) {
+        warnUnreadable(prefix || directory.name, error);
+        return;
+    }
+
+    while (true) {
+        let result: IteratorResult<FileSystemHandle>;
+        try {
+            result = await iterator.next();
+        } catch (error) {
+            warnUnreadable(prefix || directory.name, error);
+            return;
+        }
+        if (result.done) break;
+
+        const entry = result.value;
         const path = `${prefix}${entry.name}`;
-        if (entry.kind === 'directory') yield* walkAudioFiles(entry, `${path}/`);
-        else if (AUDIO.test(entry.name)) yield { file: await entry.getFile(), path };
+        try {
+            if (entry.kind === 'directory') {
+                yield* walkAudioFiles(entry as FileSystemDirectoryHandle, `${path}/`);
+            } else if (entry.kind === 'file' && AUDIO.test(entry.name)) {
+                try {
+                    yield { file: await (entry as FileSystemFileHandle).getFile(), path };
+                } catch (error) {
+                    warnUnreadable(path, error);
+                }
+            }
+        } catch (error) {
+            warnUnreadable(path, error);
+        }
     }
 }
 

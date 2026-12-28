@@ -40,7 +40,13 @@ const scan = async (directory: FileSystemDirectoryHandle) => {
     update({ status: 'scanning', folder: directory.name, tracks: [] });
     try {
         for await (const { file, path } of walkAudioFiles(directory)) {
-            const track = await fileToTrack(file, path);
+            let track: Track;
+            try {
+                track = await fileToTrack(file, path);
+            } catch (error) {
+                console.warn(`[local] Skipping unreadable file "${path}"`, error);
+                continue;
+            }
             if (run !== generation) return [...tracks, track].forEach(releaseTrack);
             tracks.push(track);
             if (tracks.length % BATCH === 0) update({ tracks: [...tracks] });
