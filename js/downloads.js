@@ -842,6 +842,12 @@ async function startBulkDownload({
 }
 
 export async function downloadTracks(tracks, api, quality, _lyricsManager = null) {
+    // Local files are already on disk and have no catalog id to download from.
+    tracks = (tracks || []).filter((track) => track && !track.isLocal);
+    if (tracks.length === 0) {
+        showNotification('No downloadable tracks in the queue.');
+        return;
+    }
     const folderName = `Queue - ${new Date().toISOString().slice(0, 10)}`;
     await startBulkDownload({
         tracks,
@@ -882,6 +888,12 @@ export async function downloadAlbum(album, tracks, api, quality, _lyricsManager 
 }
 
 export async function downloadPlaylist(playlist, tracks, api, quality, _lyricsManager = null) {
+    // Local files have no catalog id to download from; skip them silently.
+    tracks = (tracks || []).filter((track) => track && !track.isLocal);
+    if (tracks.length === 0) {
+        showNotification('No downloadable tracks in this playlist.');
+        return;
+    }
     const folderName = formatPathTemplate(modernSettings.folderTemplate, {
         albumTitle: playlist.title,
         albumArtist: 'Playlist',
@@ -1337,7 +1349,9 @@ export async function downloadTrackWithMetadata(
         }
 
         if (modernSettings.bulkDownloadMethod === BulkDownloadMethod.LocalMedia) {
-            window.refreshLocalMediaFolder?.(blob, finalFilename);
+            // Pass the folder-relative path so the local cache entry gets the same
+            // localPath a full folder rescan would produce.
+            window.refreshLocalMediaFolder?.(blob, entryName);
         }
 
         completeDownloadTask(track.id, true);

@@ -121,6 +121,52 @@ export function findBestMatch(
 }
 
 /**
+ * Find a track from the user's local files that matches an imported row.
+ * Uses the same scoring as the API search, with a generic title fallback for
+ * untagged local files that only have an "Unknown Artist" tag.
+ */
+export function findLocalTrackMatch(
+    items,
+    targetArtist,
+    targetAlbum,
+    options,
+    targetTitle,
+    targetIsrc,
+    targetExplicit = null
+) {
+    if (!Array.isArray(items) || items.length === 0 || !targetTitle) return null;
+
+    const match = findBestMatch(items, targetArtist, targetAlbum, options, targetTitle, targetIsrc, targetExplicit);
+    if (match) return match;
+
+    const wantedTitle = normalizeForMatch(targetTitle);
+    if (!wantedTitle) return null;
+
+    const candidates = items.filter((item) => {
+        if (!item || normalizeForMatch(item.title) !== wantedTitle) return false;
+        if (hasUnwantedVersion(item.title, targetTitle)) return false;
+
+        const itemArtists = getTrackArtistNames(item);
+        const artistLabel = itemArtists.join(' ').trim();
+        const isUnknownArtist = itemArtists.length === 0 || /^unknown artist$/i.test(artistLabel);
+        if (!isUnknownArtist && targetArtist) {
+            const targetArtists = splitArtists(targetArtist);
+            const artistMatches = targetArtists.some((target) =>
+                itemArtists.some((artist) => stringSimilarity(artist, target) >= 0.5)
+            );
+            if (!artistMatches) return false;
+        }
+        return true;
+    });
+
+    if (candidates.length === 0) return null;
+    if (targetExplicit === true) {
+        return candidates.find((item) => item.explicit === true) || candidates[0];
+    }
+    return candidates[0];
+}
+
+/**
  * Helper function to get track artists string
  */
 function getTrackArtists(track) {
@@ -348,6 +394,8 @@ export async function parseDynamicCSV(csvText, api, onProgress, options = {}) {
     const missingItems = [];
     const playlists = {};
     const totalItems = rows.length;
+    const localTracks = Array.isArray(options?.localTracks) ? options.localTracks : [];
+    const matchedLocalTracks = new Set();
 
     const getItemType = (values) => {
         if (mappedHeaders.type !== undefined) {
@@ -405,45 +453,58 @@ export async function parseDynamicCSV(csvText, api, onProgress, options = {}) {
         }
 
         const rowDelayMs = Number.isFinite(options?.rowDelayMs) ? Math.max(0, options.rowDelayMs) : 300;
-        if (rowDelayMs > 0) {
-            await new Promise((resolve) => setTimeout(resolve, rowDelayMs));
-        }
+        const waitForApiRow = async () => {
+            if (rowDelayMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, rowDelayMs));
+            }
+        };
 
         try {
             if (itemType === 'track') {
-                let foundTrack = null;
+                // Search local files first: matches work offline and avoid an API round trip.
+                let foundTrack = localTracks.length
+                    ? findLocalTrackMatch(localTracks, artistName, albumName, options, trackName, isrc, explicit)
+                    : null;
+                const foundLocally = Boolean(foundTrack);
 
-                if (isrc) {
-                    try {
-                        const searchResult = await api.searchTracksByIsrc(isrc);
-                        if (searchResult.items && searchResult.items.length > 0) {
-                            foundTrack = searchResult.items.find((t) => isIsrcMatch(t.isrc, isrc)) || null;
+                if (!foundTrack) {
+                    await waitForApiRow();
+
+                    if (isrc) {
+                        try {
+                            const searchResult = await api.searchTracksByIsrc(isrc);
+                            if (searchResult.items && searchResult.items.length > 0) {
+                                foundTrack = searchResult.items.find((t) => isIsrcMatch(t.isrc, isrc)) || null;
+                            }
+                        } catch {
+                            // fallback ahhh blud ☠️👌
                         }
-                    } catch {
-                        // fallback ahhh blud ☠️👌
                     }
-                }
 
-                if (!foundTrack && trackName && artistName) {
-                    const searchQuery = `"${trackName}" ${artistName}`.trim();
-                    const searchResult = await api.searchTracks(searchQuery);
-                    if (searchResult.items && searchResult.items.length > 0) {
-                        const isrcHit = isrc ? searchResult.items.find((t) => isIsrcMatch(t.isrc, isrc)) : null;
-                        foundTrack =
-                            isrcHit ||
-                            findBestMatch(
-                                searchResult.items,
-                                artistName,
-                                albumName,
-                                options,
-                                trackName,
-                                isrc,
-                                explicit
-                            );
+                    if (!foundTrack && trackName && artistName) {
+                        const searchQuery = `"${trackName}" ${artistName}`.trim();
+                        const searchResult = await api.searchTracks(searchQuery);
+                        if (searchResult.items && searchResult.items.length > 0) {
+                            const isrcHit = isrc
+                                ? searchResult.items.find((t) => isIsrcMatch(t.isrc, isrc))
+                                : null;
+                            foundTrack =
+                                isrcHit ||
+                                findBestMatch(
+                                    searchResult.items,
+                                    artistName,
+                                    albumName,
+                                    options,
+                                    trackName,
+                                    isrc,
+                                    explicit
+                                );
+                        }
                     }
                 }
 
                 if (foundTrack) {
+                    if (foundLocally) matchedLocalTracks.add(foundTrack);
                     if (isFavorite) foundTrack.isFavorite = true;
                     tracks.push(foundTrack);
                     if (playlistName) {
@@ -462,6 +523,7 @@ export async function parseDynamicCSV(csvText, api, onProgress, options = {}) {
                     });
                 }
             } else if (itemType === 'album') {
+                await waitForApiRow();
                 let foundAlbum = null;
 
                 if (artistName && albumName) {
@@ -483,6 +545,7 @@ export async function parseDynamicCSV(csvText, api, onProgress, options = {}) {
                     });
                 }
             } else if (itemType === 'artist') {
+                await waitForApiRow();
                 let foundArtist = null;
 
                 if (artistName) {
@@ -525,6 +588,7 @@ export async function parseDynamicCSV(csvText, api, onProgress, options = {}) {
             artistsFound: artists.length,
             missingCount: missingItems.length,
             playlistCount: Object.keys(playlists).length,
+            localMatchedCount: matchedLocalTracks.size,
         },
     };
 }

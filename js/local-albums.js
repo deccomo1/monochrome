@@ -7,6 +7,7 @@ import { navigate } from './router.js';
 import { db } from './db.js';
 import { cardSettings } from './storage.js';
 import { LOCAL_ALBUM_DEFAULT_COVER, groupLocalTracksIntoAlbums } from './local-albums-core.js';
+import { ensureLocalTracksLoaded } from './local-playlists.js';
 
 const LOCAL_VIEW_STORAGE_KEY = 'localLibraryView';
 const LOCAL_VIEWS = new Set(['albums', 'songs']);
@@ -48,31 +49,6 @@ function getReleaseYear(releaseDate) {
     if (yearMatch) return yearMatch[0];
     const date = new Date(releaseDate);
     return isNaN(date.getTime()) ? '' : String(date.getFullYear());
-}
-
-/**
- * Wait for the startup/background local-folder scan to finish, triggering one
- * if the folder handle is saved but nothing has been scanned yet.
- */
-async function ensureLocalTracksLoaded({ rescan = false } = {}) {
-    if (window.localFilesScanInProgress) {
-        try {
-            await window.localFilesScanPromise;
-        } catch {
-            // Ignore scan failures; fall through to the cache check below.
-        }
-        if (!rescan && Array.isArray(window.localFilesCache)) return window.localFilesCache;
-    }
-
-    if (rescan || !Array.isArray(window.localFilesCache)) {
-        try {
-            await window.refreshLocalMediaFolder?.();
-        } catch {
-            // Permission denied / no folder selected; treat as an empty library.
-        }
-    }
-
-    return Array.isArray(window.localFilesCache) ? window.localFilesCache : [];
 }
 
 export function createLocalAlbumCardHTML(album) {

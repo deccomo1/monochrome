@@ -1,4 +1,5 @@
 import { toSeconds, normalizeTrackDurations } from './duration.js';
+import { getLocalTrackStorageFields, isBlobUrl, isLocalTrack, isSamePlaylistTrack } from './local-playlist-core.js';
 // A value IndexedDB can use as a record key for a keyPath store.
 function isValidIDBKey(value) {
     if (value === null || value === undefined) return false;
@@ -302,7 +303,8 @@ export class MusicDatabase {
         };
 
         if (normalizedType === 'track') {
-            return {
+            const local = isLocalTrack(item);
+            const stored = {
                 ...base,
                 title: item.title || null,
                 duration: toSeconds(item.duration) || null,
@@ -315,7 +317,9 @@ export class MusicDatabase {
                     ? {
                           id: item.album.id,
                           title: item.album.title || null,
-                          cover: item.album.cover || null,
+                          // Local cover URLs are blob: URLs that die with the session;
+                          // the live cover is re-attached when the playlist loads.
+                          cover: local && isBlobUrl(item.album.cover) ? null : item.album.cover || null,
                           releaseDate: item.album.releaseDate || null,
                           vibrantColor: item.album.vibrantColor || null,
                           artist: item.album.artist || null,
@@ -343,6 +347,10 @@ export class MusicDatabase {
                 audioQuality: item.audioQuality || null,
                 mediaMetadata: item.mediaMetadata ? { tags: item.mediaMetadata.tags } : null,
             };
+            // Local-file tracks keep their file locator (never the File blob itself)
+            // so playback can re-resolve the file from the local folder scan.
+            if (local) Object.assign(stored, getLocalTrackStorageFields(item));
+            return stored;
         }
 
         if (normalizedType === 'video') {
@@ -701,7 +709,7 @@ export class MusicDatabase {
         playlist.tracks = playlist.tracks || [];
         const trackWithDate = { ...track, addedAt: Date.now() };
         const minifiedTrack = this._minifyItem(track.type || 'track', trackWithDate);
-        if (playlist.tracks.some((t) => t.id === track.id)) return;
+        if (playlist.tracks.some((t) => isSamePlaylistTrack(t, track))) return playlist;
         playlist.tracks.push(minifiedTrack);
         playlist.updatedAt = Date.now();
         this._updatePlaylistMetadata(playlist);
@@ -720,7 +728,7 @@ export class MusicDatabase {
 
         let addedCount = 0;
         for (const track of tracks) {
-            if (!playlist.tracks.some((t) => t.id === track.id)) {
+            if (!playlist.tracks.some((t) => isSamePlaylistTrack(t, track))) {
                 const trackWithDate = { ...track, addedAt: Date.now() };
                 playlist.tracks.push(this._minifyItem(track.type || 'track', trackWithDate));
                 addedCount++;
@@ -920,7 +928,9 @@ export class MusicDatabase {
                         reject(new Error('Playlist not found'));
                         return;
                     }
-                    playlist.tracks = tracks;
+                    // Re-minify so hydrated local tracks (File handles, blob covers)
+                    // are never written into IndexedDB.
+                    playlist.tracks = tracks.map((track) => this._minifyItem(track?.type || 'track', track));
                     playlist.updatedAt = Date.now();
                     this._updatePlaylistMetadata(playlist);
                     const putRequest = store.put(playlist);

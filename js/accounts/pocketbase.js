@@ -2,6 +2,7 @@
 import PocketBase from 'pocketbase';
 import { db } from '../db.js';
 import { toSeconds } from '../duration.js';
+import { getLocalTrackStorageFields, isBlobUrl, isLocalTrack } from '../local-playlist-core.js';
 import { authManager } from './auth.js';
 import { authApi, dataApi } from './authApi.js';
 
@@ -274,7 +275,8 @@ const syncManager = {
         };
 
         if (type === 'track') {
-            return {
+            const local = isLocalTrack(item);
+            const stored = {
                 ...base,
                 title: item.title || null,
                 duration: toSeconds(item.duration) || null,
@@ -285,7 +287,7 @@ const syncManager = {
                     ? {
                           id: item.album.id,
                           title: item.album.title || null,
-                          cover: item.album.cover || null,
+                          cover: local && isBlobUrl(item.album.cover) ? null : item.album.cover || null,
                           releaseDate: item.album.releaseDate || null,
                           vibrantColor: item.album.vibrantColor || null,
                           artist: item.album.artist || null,
@@ -303,6 +305,10 @@ const syncManager = {
                 enclosureType: item.enclosureType || null,
                 enclosureLength: item.enclosureLength || null,
             };
+            // Keep the file locator (not the File itself) so local playlist
+            // entries survive a cloud sync round trip on this device.
+            if (local) Object.assign(stored, getLocalTrackStorageFields(item));
+            return stored;
         }
 
         if (type === 'video') {

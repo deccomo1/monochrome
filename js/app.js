@@ -67,6 +67,8 @@ import {
 } from './icons.js';
 import { installCoverRecovery } from './covers.js';
 import { setupLocalAlbumInteractions } from './local-albums.js';
+import { getLocalTracksForSearch, resolveLocalPlaylist } from './local-playlists.js';
+import { isLocalTrack } from './local-playlist-core.js';
 
 installCoverRecovery();
 
@@ -516,6 +518,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const metadata = await readTrackMetadata(file);
                             metadata.id = `local-${idCounter++}-${file.name}`;
                             metadata.folder = folderParts.join('/');
+                            metadata.localPath = [...folderParts, entry.name].join('/');
                             tracks.push(metadata);
                         }
                     } else if (entry.kind === 'directory') {
@@ -559,6 +562,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
                 const existing = window.localFilesCache || [];
                 metadata.id = `local-${existing.length}-${baseName}`;
+                metadata.localPath = filename;
+                metadata.folder = filename.includes('/') ? filename.slice(0, filename.lastIndexOf('/')) : '';
                 window.localFilesCache = [...existing, metadata].sort((a, b) =>
                     (a.artist.name || '').localeCompare(b.artist.name || '')
                 );
@@ -1579,6 +1584,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const totalItems = Math.max(0, lines.length - 1);
                             progressTotal.textContent = totalItems.toString();
 
+                            // Include the scanned local folder so CSV rows match local files
+                            // before falling back to the online catalog.
+                            const localTracks = await getLocalTracksForSearch();
+
                             const result = await parseDynamicCSV(
                                 csvText,
                                 MusicAPI.instance,
@@ -1593,7 +1602,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                             : '';
                                     }
                                 },
-                                importOptions
+                                { ...importOptions, localTracks }
                             );
 
                             const isLibraryImport =
@@ -2057,8 +2066,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             try {
                 let tracks;
-                const userPlaylist = await db.getPlaylist(playlistId);
-                if (userPlaylist) {
+                const storedPlaylist = await db.getPlaylist(playlistId);
+                if (storedPlaylist) {
+                    // Re-attach local files before queueing so local tracks can play.
+                    const userPlaylist = await resolveLocalPlaylist(storedPlaylist);
                     tracks = userPlaylist.tracks;
                 } else {
                     // Try API, if fail, try Public Pocketbase
@@ -2723,7 +2734,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         const track = contextMenu._contextTrack;
                         const albumItem = contextMenu.querySelector('[data-action="go-to-album"]');
 
-                        if (track) {
+                        // Local files have no catalog album page; keep the item hidden.
+                        if (track && !isLocalTrack(track)) {
                             if (albumItem) {
                                 let label = 'album';
                                 const albumType = track.album?.type?.toUpperCase();

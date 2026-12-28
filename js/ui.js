@@ -56,6 +56,7 @@ import { audioContextManager } from './audio-context.js';
 import { navigate } from './router.js';
 import { sidePanelManager } from './side-panel.js';
 import { renderLocalAlbumPage as renderLocalAlbumPageContent, renderLocalLibrary } from './local-albums.js';
+import { resolveLocalPlaylist } from './local-playlists.js';
 import {
     renderUnreleasedPage as renderUnreleasedTrackerPage,
     renderTrackerArtistPage as renderTrackerArtistContent,
@@ -373,21 +374,14 @@ export class UIRenderer {
                 }
             }
 
+            // Local files can be added to playlists too.
             if (addPlaylistBtn) {
-                if (isLocal) {
-                    addPlaylistBtn.style.setProperty('display', 'none', 'important');
-                } else {
-                    addPlaylistBtn.style.removeProperty('display');
-                    addPlaylistBtn.style.display = 'flex';
-                }
+                addPlaylistBtn.style.removeProperty('display');
+                addPlaylistBtn.style.display = 'flex';
             }
             if (mobileAddPlaylistBtn) {
-                if (isLocal) {
-                    mobileAddPlaylistBtn.style.setProperty('display', 'none', 'important');
-                } else {
-                    mobileAddPlaylistBtn.style.removeProperty('display');
-                    mobileAddPlaylistBtn.style.display = 'flex';
-                }
+                mobileAddPlaylistBtn.style.removeProperty('display');
+                mobileAddPlaylistBtn.style.display = 'flex';
             }
             if (lyricsBtn) {
                 if (isLocal) lyricsBtn.style.display = 'none';
@@ -403,7 +397,7 @@ export class UIRenderer {
                 }
             }
             if (fsAddPlaylistBtn) {
-                if (shouldHideLikes) fsAddPlaylistBtn.style.display = 'none';
+                if (isTracker) fsAddPlaylistBtn.style.display = 'none';
                 else fsAddPlaylistBtn.style.display = 'flex';
             }
         } else {
@@ -552,7 +546,7 @@ export class UIRenderer {
         const actionsHTML = isUnavailable
             ? ''
             : `
-            <button class="track-menu-btn" type="button" title="More options" ${track.isLocal ? 'style="display:none"' : ''}>
+            <button class="track-menu-btn" type="button" title="More options">
                 ${SVG_MENU(20)}
             </button>
         `;
@@ -562,12 +556,19 @@ export class UIRenderer {
             : '';
 
         const likeType = isVideo ? 'video' : 'track';
-        const showRowLike = inlineLike && !isUnavailable && !isBlocked;
-        const inlineLikeHTML = showRowLike
+        const hasInlineLikeColumn = inlineLike && !isUnavailable && !isBlocked;
+        // Local files live outside the account library: keep the column for
+        // alignment in playlists but leave it empty.
+        const showRowLike = hasInlineLikeColumn && !track.isLocal;
+        const inlineLikeHTML = hasInlineLikeColumn
             ? `<div class="track-item-inline-like">
-                <button type="button" class="like-btn track-row-like-btn" data-action="toggle-like" data-type="${likeType}" title="Add to Liked">
+                ${
+                    showRowLike
+                        ? `<button type="button" class="like-btn track-row-like-btn" data-action="toggle-like" data-type="${likeType}" title="Add to Liked">
                     ${this.createHeartIcon(false)}
-                </button>
+                </button>`
+                        : ''
+                }
             </div>`
             : '';
 
@@ -577,7 +578,7 @@ export class UIRenderer {
             isCurrentTrack ? 'playing' : '',
             isUnavailable ? 'unavailable' : '',
             isBlocked ? 'blocked' : '',
-            showRowLike ? 'track-item--inline-like' : '',
+            hasInlineLikeColumn ? 'track-item--inline-like' : '',
             this.currentPage === 'search' ? 'no-duration' : '',
         ]
             .filter(Boolean)
@@ -4539,7 +4540,15 @@ export class UIRenderer {
         }
 
         try {
-            let recommendedTracks = await this.api.getRecommendedTracksForPlaylist(tracks, 20, {
+            // Local-file tracks have no catalog ids; recommend from the streaming
+            // tracks in the playlist (if any).
+            const catalogTracks = (tracks || []).filter((track) => !track?.isLocal);
+            if (catalogTracks.length === 0) {
+                recommendedSection.style.display = 'none';
+                return;
+            }
+
+            let recommendedTracks = await this.api.getRecommendedTracksForPlaylist(catalogTracks, 20, {
                 refresh: forceRefresh,
             });
 
@@ -4568,8 +4577,9 @@ export class UIRenderer {
                                     if (playlistMatch) {
                                         const playlistId = playlistMatch[1];
                                         await db.addTrackToPlaylist(playlistId, trackData);
-                                        const updatedPlaylist = await db.getPlaylist(playlistId);
-                                        await syncManager.syncUserPlaylist(updatedPlaylist, 'update');
+                                        const storedPlaylist = await db.getPlaylist(playlistId);
+                                        await syncManager.syncUserPlaylist(storedPlaylist, 'update');
+                                        const updatedPlaylist = await resolveLocalPlaylist(storedPlaylist);
 
                                         const tracklistContainer = document.getElementById('playlist-detail-tracklist');
                                         if (tracklistContainer && updatedPlaylist.tracks) {
@@ -4670,6 +4680,11 @@ export class UIRenderer {
 
             if (source === 'user' || (!source && isUUID)) {
                 ownedPlaylist = await db.getPlaylist(playlistId);
+                if (ownedPlaylist) {
+                    // Re-attach local files (File handle + live cover) for playlists
+                    // that contain tracks added from Library > Local Files.
+                    ownedPlaylist = await resolveLocalPlaylist(ownedPlaylist);
+                }
                 playlistData = ownedPlaylist;
 
                 // If not in local DB, check if it's a public Pocketbase playlist
@@ -4833,7 +4848,8 @@ export class UIRenderer {
                 const trackList = playlistData.tracks || [];
                 for (const track of trackList) {
                     const cover = track.album?.cover;
-                    if (cover && !seenCovers.has(cover)) {
+                    // Don't persist session-only blob URLs from local cover art.
+                    if (cover && !cover.startsWith('blob:') && !seenCovers.has(cover)) {
                         seenCovers.add(cover);
                         uniqueCovers.push(cover);
                         if (uniqueCovers.length >= 4) break;

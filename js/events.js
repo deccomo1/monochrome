@@ -47,9 +47,23 @@ import {
 import { LyricsManager } from './lyrics.js';
 import { Player } from './player.js';
 import { UIRenderer } from './ui.js';
+import { isLocalTrack, isSamePlaylistTrack } from './local-playlist-core.js';
+import { resolveLocalPlaylist } from './local-playlists.js';
 
 let currentTrackIdForWaveform = null;
 let copiedTracks = [];
+
+/**
+ * Remove `item` from a playlist, resolving the stored entry first so local
+ * files still match by path when a rescan changed their cache id.
+ */
+async function removeMatchingTrackFromPlaylist(playlistId, item, trackType = null) {
+    const playlist = await db.getPlaylist(playlistId);
+    const storedTrack = playlist?.tracks?.find(
+        (t) => (!trackType || (t.type || 'track') === trackType) && isSamePlaylistTrack(t, item)
+    );
+    return db.removeTrackFromPlaylist(playlistId, storedTrack?.id ?? item.id, trackType);
+}
 
 const DONATION_PROMPT_EVERY = 10;
 const DONATION_PLAY_COUNT_KEY = 'donation-prompt-play-count';
@@ -1329,11 +1343,10 @@ export async function showAddToPlaylistModal(track) {
     const renderModal = async () => {
         const playlists = await db.getPlaylists(true);
 
-        const trackId = track.id;
         const playlistsWithTrack = new Set();
 
         for (const playlist of playlists) {
-            if (playlist.tracks && playlist.tracks.some((t) => t.id == trackId)) {
+            if (playlist.tracks && playlist.tracks.some((t) => isSamePlaylistTrack(t, track))) {
                 playlistsWithTrack.add(playlist.id);
             }
         }
@@ -1411,7 +1424,7 @@ export async function showAddToPlaylistModal(track) {
 
         if (removeBtn) {
             e.stopPropagation();
-            await db.removeTrackFromPlaylist(playlistId, track.id);
+            await removeMatchingTrackFromPlaylist(playlistId, track);
             const updatedPlaylist = await db.getPlaylist(playlistId);
             await syncManager.syncUserPlaylist(updatedPlaylist, 'update');
             showNotification(`Removed from playlist: ${option.querySelector('span').textContent}`);
@@ -1489,7 +1502,7 @@ export async function handleTrackAction(
             const data = await api.getPlaylist(item.uuid);
             tracks = data.tracks;
         } else if (type === 'user-playlist') {
-            const playlist = await db.getPlaylist(item.id);
+            const playlist = await resolveLocalPlaylist(await db.getPlaylist(item.id));
             tracks = playlist ? playlist.tracks : [];
         }
 
@@ -1545,7 +1558,10 @@ export async function handleTrackAction(
                 collectionItem = data.playlist || item;
             } else if (type === 'user-playlist') {
                 let playlist = await db.getPlaylist(item.id);
-                if (!playlist) {
+                if (playlist) {
+                    // Re-attach local files so queueing/playing a mixed playlist works.
+                    playlist = await resolveLocalPlaylist(playlist);
+                } else {
                     try {
                         playlist = await syncManager.getPublicPlaylist(item.id);
                     } catch {
@@ -1853,14 +1869,15 @@ export async function handleTrackAction(
             const playlists = await db.getPlaylists(true);
             // Removed empty check to allow creating new playlist
 
-            const trackId = item.id;
             const trackType = item.type || 'track';
             const playlistsWithTrack = new Set();
 
             for (const playlist of playlists) {
                 if (
                     playlist.tracks &&
-                    playlist.tracks.some((t) => t.id == trackId && (t.type || 'track') === trackType)
+                    playlist.tracks.some(
+                        (t) => (t.type || 'track') === trackType && isSamePlaylistTrack(t, item)
+                    )
                 ) {
                     playlistsWithTrack.add(playlist.id);
                 }
@@ -1936,10 +1953,11 @@ export async function handleTrackAction(
             }
 
             const playlistId = option.dataset.id;
+            const itemTrackType = item.type || 'track';
 
             if (removeBtn) {
                 e.stopPropagation();
-                await db.removeTrackFromPlaylist(playlistId, item.id);
+                await removeMatchingTrackFromPlaylist(playlistId, item, itemTrackType);
                 const updatedPlaylist = await db.getPlaylist(playlistId);
                 await syncManager.syncUserPlaylist(updatedPlaylist, 'update');
                 showNotification(`Removed from playlist: ${option.querySelector('span').textContent}`);
@@ -2387,6 +2405,15 @@ async function updateContextMenuLikeState(contextMenu, contextTrack) {
             delete artistItem.dataset.trackerSheetId;
         }
     }
+
+    // Local files only support queue/playlist actions; catalog-specific entries
+    // (artist/album pages, likes, downloads, blocking, links) do not apply.
+    if (isLocalTrack(contextTrack)) {
+        const localActions = new Set(['play-next', 'add-to-queue', 'add-to-playlist', 'track-info']);
+        contextMenu.querySelectorAll('li').forEach((item) => {
+            item.style.display = localActions.has(item.dataset.action) ? 'block' : 'none';
+        });
+    }
 }
 
 export function initializeTrackInteractions(player, api, mainContent, contextMenu, lyricsManager, ui, scrobbler) {
@@ -2479,8 +2506,6 @@ export function initializeTrackInteractions(player, api, mainContent, contextMen
             const trackItem = menuBtn.closest('.track-item');
             if (trackItem && !trackItem.dataset.queueIndex) {
                 const clickedTrack = trackDataStore.get(trackItem);
-
-                if (clickedTrack && clickedTrack.isLocal) return;
 
                 if (
                     contextMenu.style.display === 'block' &&
@@ -2697,8 +2722,6 @@ export function initializeTrackInteractions(player, api, mainContent, contextMen
             }
 
             if (contextTrack) {
-                if (contextTrack.isLocal) return;
-
                 if (contextMenu._originalHTML) {
                     contextMenu.innerHTML = contextMenu._originalHTML;
                     contextMenu._originalHTML = null;
@@ -2764,7 +2787,6 @@ export function initializeTrackInteractions(player, api, mainContent, contextMen
     document.querySelector('.now-playing-bar')?.addEventListener('contextmenu', async (e) => {
         if (!player.currentTrack) return;
         const track = player.currentTrack;
-        if (track.isLocal) return;
 
         const target = e.target.closest('.cover, .title, .album, .artist');
         if (!target) return;
