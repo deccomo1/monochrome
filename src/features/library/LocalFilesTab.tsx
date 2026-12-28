@@ -1,16 +1,19 @@
-import { FolderOpen } from 'lucide-react';
-import { useEffect } from 'react';
+import { FolderOpen, LayoutGrid, ListMusic } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { groupLocalAlbums } from '@/engine/local/albums';
 import { chooseLocalFolder, initLocalFiles, loadSavedFolder } from '@/engine/local/library';
 import { localFilesSupport } from '@/engine/local/support';
+import { LocalAlbumCard } from '@/features/local-album/LocalAlbumCard';
 import { CollectionActions, NoMatches, usePlayCollection } from '@/features/shared';
 import { i18n } from '@/i18n';
 import { errorMessage } from '@/lib/error';
 import { getTrackArtists } from '@/lib/track';
 import { useLocalFiles } from '@/stores/localFiles';
-import { Button, EmptyState, Spinner, TextLink, toast } from '@/ui';
+import { Button, EmptyState, MediaGrid, Spinner, TextLink, ToggleGroup, toast } from '@/ui';
 import styles from './Library.module.css';
 import { LocalTrackList } from './LocalTrackList';
+import { useLocalView } from './localView';
 import { matchQuery } from './matchQuery';
 
 const SOURCE = { key: 'local-files' };
@@ -46,7 +49,12 @@ function LocalFiles({ query }: { query: string }) {
     const { t } = useTranslation();
     const { status, folder, tracks: all } = useLocalFiles();
     const tracks = all.filter((track) => matchQuery(query, track.title, getTrackArtists(track), track.album?.title));
+    const albums = useMemo(() => groupLocalAlbums(all), [all]);
+    const shownAlbums = albums.filter((album) =>
+        matchQuery(query, album.title, album.artist.name, ...album.tracks.map((track) => track.title))
+    );
     const playback = usePlayCollection(SOURCE, () => tracks);
+    const [view, setView] = useLocalView();
 
     useEffect(() => {
         report(initLocalFiles());
@@ -89,8 +97,33 @@ function LocalFiles({ query }: { query: string }) {
                     {status === 'scanning' && <Spinner size="sm" />}
                     {t('library.local.summary', { folder, count: all.length })}
                 </span>
+                <ToggleGroup
+                    label={t('library.local.view')}
+                    size="sm"
+                    value={view}
+                    onChange={setView}
+                    className={styles.viewToggle}
+                    items={[
+                        { value: 'albums', label: t('library.local.albumsView'), icon: <LayoutGrid /> },
+                        { value: 'songs', label: t('library.local.songsView'), icon: <ListMusic /> },
+                    ]}
+                />
             </div>
-            {tracks.length ? <LocalTrackList tracks={tracks} source={SOURCE} /> : status === 'ready' && <NoMatches />}
+            {view === 'albums' ? (
+                shownAlbums.length ? (
+                    <MediaGrid>
+                        {shownAlbums.map((album) => (
+                            <LocalAlbumCard key={album.id} album={album} />
+                        ))}
+                    </MediaGrid>
+                ) : (
+                    <NoMatches />
+                )
+            ) : tracks.length ? (
+                <LocalTrackList tracks={tracks} source={SOURCE} />
+            ) : (
+                status === 'ready' && <NoMatches />
+            )}
         </>
     );
 }

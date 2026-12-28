@@ -59,7 +59,10 @@
             "brave": "We've detected you're on Brave, which disables the File System Access API by default. Paste {{flag}} into your address bar, change it to Enabled, and relaunch your browser.",
             "engine": "Local Files is only available on Chromium-based browsers because Firefox and Safari do not support the File System Access API. We recommend <link>Helium</link>.",
             "generic": "Your browser doesn't support the File System Access API, which is required for Local Files. We recommend <link>Helium</link>."
-        }
+        },
+        "view": "Local files view",
+        "albumsView": "Albums",
+        "songsView": "Songs"
     },
     "liked": {
         "empty": {
@@ -179,5 +182,14 @@
         "add": "Add albums",
         "inFolder": "Albums in this folder",
         "likeFirst": "Like an album first"
+    },
+    "localAlbum": {
+        "type": "Local album",
+        "moreFrom": "More local albums from {{artist}}",
+        "openLibrary": "Open Library",
+        "notFound": {
+            "title": "Local album not found",
+            "description": "This album isn't in your local library anymore. Open Library → Local Files to scan your folder again."
+        }
     }
 }

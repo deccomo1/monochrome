@@ -11,6 +11,7 @@ import styles from './routes.module.css';
 const Home = lazy(() => import('@/features/home'));
 const Search = lazy(() => import('@/features/search'));
 const Album = lazy(() => import('@/features/album'));
+const LocalAlbum = lazy(() => import('@/features/local-album'));
 const Artist = lazy(() => import('@/features/artist'));
 const Playlist = lazy(() => import('@/features/playlist'));
 const UserPlaylist = lazy(() => import('@/features/userplaylist'));
@@ -68,6 +69,7 @@ export function AppRoutes() {
                         <Route path="/search/:query" component={Search} />
                         <Route path="/album/:id" component={Album} />
                         <Route path="/album/:provider/:id" component={Album} />
+                        <Route path="/local-album/:id" component={LocalAlbum} />
                         <Route path="/artist/:id" component={Artist} />
                         <Route path="/artist/:provider/:id" component={Artist} />
                         <Route path="/playlist/:id" component={Playlist} />

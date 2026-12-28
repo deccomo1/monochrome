@@ -38,13 +38,21 @@ const scan = async (directory: FileSystemDirectoryHandle) => {
     snapshot.tracks.forEach(releaseTrack);
     const tracks: Track[] = [];
     update({ status: 'scanning', folder: directory.name, tracks: [] });
-    for await (const { file, path } of walkAudioFiles(directory)) {
-        const track = await fileToTrack(file, path);
-        if (run !== generation) return [...tracks, track].forEach(releaseTrack);
-        tracks.push(track);
-        if (tracks.length % BATCH === 0) update({ tracks: [...tracks] });
+    try {
+        for await (const { file, path } of walkAudioFiles(directory)) {
+            const track = await fileToTrack(file, path);
+            if (run !== generation) return [...tracks, track].forEach(releaseTrack);
+            tracks.push(track);
+            if (tracks.length % BATCH === 0) update({ tracks: [...tracks] });
+        }
+        if (run === generation) update({ status: 'ready', tracks: tracks.sort(byArtist) });
+    } catch (error) {
+        if (run === generation) {
+            tracks.forEach(releaseTrack);
+            update({ status: 'empty', folder: null, tracks: [] });
+        }
+        throw error;
     }
-    if (run === generation) update({ status: 'ready', tracks: tracks.sort(byArtist) });
 };
 
 const permitted = async (directory: FileSystemDirectoryHandle, prompt: boolean) => {

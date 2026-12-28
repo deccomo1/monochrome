@@ -33,6 +33,7 @@ export const fileToTrack = async (file: File, path: string): Promise<Track> => {
     const audioUrl = URL.createObjectURL(file);
     const cover = tags?.cover ? URL.createObjectURL(new Blob([tags.cover.data], { type: tags.cover.mime })) : null;
     const artists = (tags?.artists.length ? tags.artists : ['Unknown Artist']).map((name) => ({ id: '', name }));
+    const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
     return {
         kind: 'track',
         id: `local-${path}`,
@@ -57,7 +58,14 @@ export const fileToTrack = async (file: File, path: string): Promise<Track> => {
         audioQuality: LOSSLESS.test(file.name) ? 'LOSSLESS' : 'HIGH',
         recordingId: null,
         copyrights: [],
-        source: { type: 'local', audioUrl, ...(probe && { probe }) },
+        source: {
+            type: 'local',
+            audioUrl,
+            ...(probe && { probe }),
+            albumArtist: tags?.albumArtist ?? null,
+            folder,
+            albumTagged: Boolean(tags?.album),
+        },
     };
 };
 
