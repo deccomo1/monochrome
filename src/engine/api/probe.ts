@@ -5,6 +5,7 @@ type HeadInfo = Pick<StreamProbe, 'codec' | 'lossless'> &
     Partial<Pick<StreamProbe, 'sampleRateHz' | 'channels' | 'bitDepth'>>;
 
 const PROBE_BYTES = 42;
+const PROBE_TIMEOUT_MS = 5_000;
 const cache = new Map<string, Promise<StreamProbe | null>>();
 
 const parseHead = (bytes: Uint8Array): HeadInfo | null => {
@@ -60,13 +61,19 @@ export const probeStream = (url: string, cacheKey = url): Promise<StreamProbe | 
     const cached = cache.get(cacheKey);
     if (cached) return cached;
     const request = (async () => {
+        const ranged = /^https?:/.test(url);
+        const controller = ranged ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS) : undefined;
         try {
-            const ranged = /^https?:/.test(url);
-            const response = await fetch(url, ranged ? { headers: { Range: `bytes=0-${PROBE_BYTES - 1}` } } : {});
+            const response = await fetch(url, {
+                ...(ranged ? { headers: { Range: `bytes=0-${PROBE_BYTES - 1}` }, signal: controller!.signal } : {}),
+            });
             if (!response.ok) return null;
             return parseStreamHead(await readHead(response), ranged ? response.headers : undefined);
         } catch {
             return null;
+        } finally {
+            if (timer !== undefined) clearTimeout(timer);
         }
     })();
     cache.set(cacheKey, request);

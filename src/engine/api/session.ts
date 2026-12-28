@@ -9,6 +9,18 @@ const STORAGE_KEY = 'playback-session';
 const RENEW_MARGIN_SECS = 30 * 60;
 const EMPTY_SESSION_GRACE_SECS = 600;
 const FAILURE_COOLDOWN_MS = 30_000;
+const SESSION_TIMEOUT_MS = 10_000;
+const PROBE_TIMEOUT_MS = 5_000;
+
+const fetchTimed = async (input: string, init: RequestInit, timeoutMs: number): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), timeoutMs);
+    try {
+        return await fetch(input, { ...init, signal: controller.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+};
 
 interface PlaybackSession {
     session: string;
@@ -44,11 +56,15 @@ const ACCESS_KEY: string = import.meta.env.VITE_PLAYBACK_KEY ?? '';
 
 const createSession = async (solve: ChallengeSolver | null): Promise<PlaybackSession> => {
     const body = ACCESS_KEY || !solve ? { key: ACCESS_KEY } : { token: await solve(TURNSTILE_SITE_KEY) };
-    const response = await fetch(SESSION_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
+    const response = await fetchTimed(
+        SESSION_ENDPOINT,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        },
+        SESSION_TIMEOUT_MS
+    );
     if (!response.ok) throw new Error(`session request failed: ${response.status}`);
     const data = (await response.json()) as { session?: unknown; expires?: unknown };
     const session = String(data.session || '');
@@ -100,7 +116,7 @@ export type SessionProblem = 'rejected' | 'limited';
 export const playbackSessionProblem = async (url: string): Promise<SessionProblem | null> => {
     try {
         if (!isProtected(new URL(url))) return null;
-        const response = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+        const response = await fetchTimed(url, { headers: { Range: 'bytes=0-0' } }, PROBE_TIMEOUT_MS);
         if (response.status === 401) return 'rejected';
         if (response.status === 429) return 'limited';
         return null;

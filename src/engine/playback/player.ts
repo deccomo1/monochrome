@@ -54,7 +54,7 @@ export class Player {
         const core = this.core;
         core.hooks = {
             playNext: () => this.next(),
-            recover: () => this.recovery.recoverMidPlay(),
+            recover: () => this.recovery.recoverLoadFailure(),
             extendQueue: () => void this.extension.extendArtistIfNeeded(),
             sleepExpired: () => this.pauseOnMute.forget(),
         };
@@ -179,9 +179,9 @@ export class Player {
     async togglePlay(): Promise<void> {
         const core = this.core;
         const element = core.active;
-        if (!(element.src || element.currentSrc) || element.error) {
+        if (!(element.src || element.currentSrc) || element.error || core.error) {
             if (!core.track) return;
-            const start = element.error ? (isWebKitGtk ? core.lastPosition : 0) : core.resumePosition;
+            const start = core.error || element.error ? core.lastPosition : core.resumePosition;
             core.resumePosition = 0;
             await core.playFromQueue(start);
             return;
@@ -189,7 +189,7 @@ export class Player {
         if (element.paused) {
             if (core.staleStream) return core.playFromQueue(element.currentTime);
             void audioGraph.resume();
-            await core.safePlay(element).catch(() => core.playFromQueue(0));
+            await core.safePlay(element).catch(() => core.playFromQueue(core.lastPosition));
             return;
         }
         this.pause();

@@ -10,6 +10,7 @@ import { clearPlaybackSession, ensurePlaybackSession, withPlaybackSession } from
 const MAX_ATTEMPTS = 3;
 const RATE_LIMIT_WAITS = 6;
 const NETWORK_RETRIES = 2;
+export const PLAY_TIMEOUT_MS = 6_000;
 
 export const PLAY_ROOT = `${API_ROOT}/v2/play`;
 const REPORT_ROOT = `${API_ROOT}/v2/report`;
@@ -63,6 +64,27 @@ const renewSession = async (url: string): Promise<void> => {
     await ensurePlaybackSession(true);
 };
 
+export const requestListen = async (
+    url: string,
+    signal: AbortSignal | undefined,
+    timeoutMs: number
+): Promise<Response> => {
+    if (!timeoutMs) return fetch(url, { cache: 'no-store', ...(signal ? { signal } : {}) });
+    const timer = new AbortController();
+    const id = setTimeout(() => timer.abort(new DOMException('Timed out', 'TimeoutError')), timeoutMs);
+    try {
+        return await fetch(url, {
+            cache: 'no-store',
+            signal: signal ? AbortSignal.any([signal, timer.signal]) : timer.signal,
+        });
+    } catch (error) {
+        if (timer.signal.aborted && !signal?.aborted) throw timer.signal.reason;
+        throw error;
+    } finally {
+        clearTimeout(id);
+    }
+};
+
 const servedQuality = (reply: PlayReply, requested: Quality): Quality => {
     if (reply.lossless === true || reply.quality === 'lossless') return 'LOSSLESS';
     if (reply.quality === 'low') return 'LOW';
@@ -83,10 +105,7 @@ export const requestPlay = async (
     for (;;) {
         let response: Response;
         try {
-            response = await fetch(withPlaybackSession(sourceUrl), {
-                cache: 'no-store',
-                ...(signal ? { signal } : {}),
-            });
+            response = await requestListen(withPlaybackSession(sourceUrl), signal, PLAY_TIMEOUT_MS);
         } catch (error) {
             if (signal?.aborted || isAbortError(error) || network >= NETWORK_RETRIES) throw error;
             network += 1;
@@ -159,27 +178,6 @@ interface FetchListenOptions extends RequestOptions {
     only?: SourceKey | null;
     timeoutMs?: number;
 }
-
-export const requestListen = async (
-    url: string,
-    signal: AbortSignal | undefined,
-    timeoutMs: number
-): Promise<Response> => {
-    if (!timeoutMs) return fetch(url, { cache: 'no-store', ...(signal ? { signal } : {}) });
-    const timer = new AbortController();
-    const id = setTimeout(() => timer.abort(new DOMException('Timed out', 'TimeoutError')), timeoutMs);
-    try {
-        return await fetch(url, {
-            cache: 'no-store',
-            signal: signal ? AbortSignal.any([signal, timer.signal]) : timer.signal,
-        });
-    } catch (error) {
-        if (timer.signal.aborted && !signal?.aborted) throw timer.signal.reason;
-        throw error;
-    } finally {
-        clearTimeout(id);
-    }
-};
 
 export const fetchListen = async (
     id: string,

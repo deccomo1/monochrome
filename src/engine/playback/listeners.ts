@@ -4,7 +4,7 @@ import { addToHistory } from '@/engine/storage/history';
 import { getSetting } from '@/engine/storage/settings';
 import { SETTINGS } from '@/engine/storage/settings-schema';
 import type { PlayerCore } from './core';
-import { isRetryableMediaError, STALL_TIMEOUT_MS } from './failover';
+import { isRetryableMediaError, shouldRecoverStall, STALL_PREEMPT_BUFFER_S } from './failover';
 import { setMediaPlaybackState } from './media-session';
 import { savePosition } from './persistence';
 import { MIN_LEADING_S } from './silence';
@@ -12,6 +12,7 @@ import { MIN_LEADING_S } from './silence';
 const BUFFERING_DELAY_MS = 350;
 const HISTORY_AFTER_S = 10;
 const POSITION_SAVE_MS = 3000;
+const STALL_POLL_MS = 500;
 
 interface ListenerActions {
     playNext(): void;
@@ -77,34 +78,83 @@ export const attachListeners = (core: PlayerCore, actions: ListenerActions): voi
     const attach = (element: HTMLAudioElement) => {
         const isActive = () => core.active === element;
         let bufferTimer: ReturnType<typeof setTimeout> | undefined;
-        let stallTimer: ReturnType<typeof setTimeout> | undefined;
+        let stallWatch: ReturnType<typeof setInterval> | undefined;
+        let stalledAt = 0;
+        let seenBufferedEnd = 0;
+        let playedSinceLoad = false;
         const clearBuffering = () => {
             clearTimeout(bufferTimer);
             if (isActive()) core.setBuffering(false);
         };
         const clearStall = () => {
-            clearTimeout(stallTimer);
-            stallTimer = undefined;
+            if (stallWatch === undefined) return;
+            clearInterval(stallWatch);
+            stallWatch = undefined;
         };
+        const bufferedEnd = (): number => {
+            const ranges = element.buffered;
+            return ranges.length ? ranges.end(ranges.length - 1) : 0;
+        };
+        const bufferedAhead = (): number => {
+            const ranges = element.buffered;
+            const time = element.currentTime;
+            for (let i = 0; i < ranges.length; i++) {
+                if (ranges.start(i) <= time + 0.25 && ranges.end(i) > time) return ranges.end(i) - time;
+            }
+            return 0;
+        };
+        const checkStall = () => {
+            if (!isActive() || element.paused || !element.src) {
+                clearStall();
+                return;
+            }
+            const now = Date.now();
+            const end = bufferedEnd();
+            const grew = end > seenBufferedEnd + 0.05;
+            if (grew) {
+                seenBufferedEnd = end;
+                stalledAt = now;
+            }
+            const ahead = Math.max(0, bufferedAhead());
+            if (grew && element.readyState >= 3 && ahead > STALL_PREEMPT_BUFFER_S) {
+                clearStall();
+                return;
+            }
+            const starved = element.readyState < 3;
+            if (
+                shouldRecoverStall({
+                    starved,
+                    loading: element.networkState === 2,
+                    bufferedAhead: ahead,
+                    stalledMs: now - stalledAt,
+                    played: playedSinceLoad,
+                })
+            ) {
+                clearStall();
+                const reason = starved ? 'starved' : `${ahead.toFixed(1)}s buffered`;
+                core.events.emit('log', `stall retry at ${(element.currentTime || 0).toFixed(1)} (${reason})`);
+                actions.retryStream();
+            }
+        };
+        const startStallWatch = () => {
+            if (stallWatch !== undefined || element.paused) return;
+            stalledAt = Date.now();
+            seenBufferedEnd = bufferedEnd();
+            stallWatch = setInterval(checkStall, STALL_POLL_MS);
+        };
+        const on = (type: string, listener: () => void) => element.addEventListener(type, listener);
         const onWaiting = () => {
             if (!isActive()) return;
             clearTimeout(bufferTimer);
             bufferTimer = setTimeout(() => {
                 if (isActive() && element.readyState < 3) core.setBuffering(true);
             }, BUFFERING_DELAY_MS);
-            if (stallTimer || element.paused) return;
-            const stalledAt = element.currentTime;
-            stallTimer = setTimeout(() => {
-                stallTimer = undefined;
-                if (!isActive() || element.paused || !element.src) return;
-                if (element.readyState >= 3 || element.currentTime !== stalledAt) return;
-                actions.retryStream();
-            }, STALL_TIMEOUT_MS);
+            startStallWatch();
         };
-        const on = (type: string, listener: () => void) => element.addEventListener(type, listener);
         on('waiting', onWaiting);
         on('stalled', onWaiting);
         on('playing', () => {
+            playedSinceLoad = true;
             clearBuffering();
             clearStall();
             if (!isActive()) return;
@@ -116,6 +166,7 @@ export const attachListeners = (core: PlayerCore, actions: ListenerActions): voi
             core.updatePosition();
         });
         on('emptied', () => {
+            playedSinceLoad = false;
             clearBuffering();
             clearStall();
         });
@@ -124,12 +175,16 @@ export const attachListeners = (core: PlayerCore, actions: ListenerActions): voi
         });
         on('loadstart', () => {
             if (!isActive()) return;
+            playedSinceLoad = false;
             audioGraph.lag.refill();
             historyLoggedId = null;
         });
         on('play', () => {
             if (!isActive()) return;
-            if (element.readyState < 3) core.setBuffering(true);
+            if (element.readyState < 3) {
+                core.setBuffering(true);
+                startStallWatch();
+            }
             if (!audioGraph.isReady() && !core.native) {
                 audioGraph.init(element);
                 core.applyVolume();
@@ -166,6 +221,7 @@ export const attachListeners = (core: PlayerCore, actions: ListenerActions): voi
         });
         on('ended', () => {
             clearBuffering();
+            clearStall();
             if (!isActive() || core.crossfading || core.mix.suppressesEnded(element)) return;
             startedTrackId = null;
             historyLoggedId = null;
@@ -174,7 +230,6 @@ export const attachListeners = (core: PlayerCore, actions: ListenerActions): voi
             actions.playNext();
         });
         on('timeupdate', () => {
-            if (stallTimer && element.readyState >= 3) clearStall();
             if (isActive()) onTimeUpdate(element);
         });
         on('seeked', () => {
@@ -198,6 +253,7 @@ export const attachListeners = (core: PlayerCore, actions: ListenerActions): voi
         });
         on('error', () => {
             clearBuffering();
+            clearStall();
             if (!isActive() || !element.src) return;
             core.setLoading(false);
             core.events.emit('log', `media error ${element.error?.code ?? '?'} ${element.error?.message ?? ''}`);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { openAlternate, openListen } from '../downloads/source';
-import { fetchListen, playUrl, requestPlay } from './listen-source';
+import { fetchListen, PLAY_TIMEOUT_MS, playUrl, requestPlay } from './listen-source';
 
 const ID = '158277974031556608';
 
@@ -97,6 +97,18 @@ describe('requestPlay', () => {
         const { asked } = serve([new Response(null, { status: 401 }), play(1)]);
         expect((await requestPlay(ID, 'HIGH')).rid).toBe('r1');
         expect(asked).toHaveLength(2);
+    });
+
+    test('times out a play request that never answers', async () => {
+        vi.useFakeTimers();
+        const hang = (init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) =>
+                init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+            );
+        serve([hang, play(2)]);
+        const pending = requestPlay(ID, 'HIGH');
+        await vi.advanceTimersByTimeAsync(PLAY_TIMEOUT_MS + 1_000);
+        expect((await pending).rid).toBe('r2');
     });
 });
 
