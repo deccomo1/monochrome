@@ -61,6 +61,9 @@ export function createRouter(ui) {
                 await ui.renderAlbumPage(id, provider);
                 break;
             }
+            case 'local-album':
+                await ui.renderLocalAlbumPage(decodeURIComponent(param));
+                break;
             case 'artist': {
                 const { provider, id } = extractProviderAndId(param);
                 await ui.renderArtistPage(id, provider);

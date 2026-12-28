@@ -55,6 +55,7 @@ import { Visualizer } from './visualizer.js';
 import { audioContextManager } from './audio-context.js';
 import { navigate } from './router.js';
 import { sidePanelManager } from './side-panel.js';
+import { renderLocalAlbumPage as renderLocalAlbumPageContent, renderLocalLibrary } from './local-albums.js';
 import {
     renderUnreleasedPage as renderUnreleasedTrackerPage,
     renderTrackerArtistPage as renderTrackerArtistContent,
@@ -2504,6 +2505,8 @@ export class UIRenderer {
         document.querySelectorAll('.page').forEach((page) => {
             page.classList.toggle('active', page.id === `page-${pageId}`);
         });
+        // Local album-only header visibility; local album pages re-add this right after showPage.
+        document.getElementById('page-album')?.classList.remove('local-album-page', 'local-album-not-found');
 
         document.querySelectorAll('.sidebar-nav a').forEach((link) => {
             link.classList.toggle(
@@ -2887,43 +2890,11 @@ export class UIRenderer {
     }
 
     async renderLocalFiles(container) {
-        if (!container) return;
+        return renderLocalLibrary(this, container);
+    }
 
-        const introDiv = document.getElementById('local-files-intro');
-        const headerDiv = document.getElementById('local-files-header');
-        const listContainer = document.getElementById('local-files-list');
-        const selectBtnText = document.getElementById('select-local-folder-text');
-
-        const handle = await db.getSetting('local_folder_handle');
-        if (handle) {
-            if (selectBtnText) selectBtnText.textContent = `Load "${handle.name}"`;
-
-            if (window.localFilesCache && window.localFilesCache.length > 0) {
-                if (introDiv) introDiv.style.display = 'none';
-                if (headerDiv) {
-                    headerDiv.style.display = 'flex';
-                    headerDiv.querySelector('h3').textContent = `Local Files (${window.localFilesCache.length})`;
-                }
-                if (listContainer) {
-                    await this.renderListWithTracks(listContainer, window.localFilesCache, true);
-                }
-            } else {
-                if (introDiv) introDiv.style.display = 'block';
-                if (headerDiv) headerDiv.style.display = 'none';
-                if (listContainer) listContainer.innerHTML = '';
-                // Kick off a background scan when there is a saved folder handle but
-                // the cache hasn't been populated yet (e.g. first visit after a page
-                // reload where the startup scan was silently denied permission).
-                if (!window.localFilesScanInProgress && !window.localFilesCache) {
-                    window.refreshLocalMediaFolder?.();
-                }
-            }
-        } else {
-            if (selectBtnText) selectBtnText.textContent = 'Select Music Folder';
-            if (introDiv) introDiv.style.display = 'block';
-            if (headerDiv) headerDiv.style.display = 'none';
-            if (listContainer) listContainer.innerHTML = '';
-        }
+    async renderLocalAlbumPage(albumId) {
+        return renderLocalAlbumPageContent(this, albumId);
     }
 
     async renderHomePage() {

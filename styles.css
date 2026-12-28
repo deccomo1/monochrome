@@ -15200,3 +15200,74 @@ body.sidebar-collapsed #sidebar-nav-donate a {
 .app-download-footer a {
     text-decoration: underline;
 }
+
+/* Local library albums */
+.local-files-header-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.local-files-summary {
+    color: var(--muted-foreground);
+    font-size: 0.85rem;
+}
+
+.local-files-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.local-view-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--secondary);
+}
+
+.local-view-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition:
+        background-color var(--transition-fast),
+        color var(--transition-fast);
+}
+
+.local-view-btn:hover {
+    color: var(--foreground);
+}
+
+.local-view-btn.active {
+    background: var(--primary);
+    color: var(--primary-foreground);
+}
+
+#local-albums-container {
+    padding: 0 20px 20px;
+}
+
+#page-album.local-album-page #download-album-btn,
+#page-album.local-album-page #add-album-to-playlist-btn,
+#page-album.local-album-page #like-album-btn,
+#page-album.local-album-page #album-menu-btn,
+#page-album.local-album-page #album-mix-btn {
+    display: none !important;
+}
+
+#page-album.local-album-page.local-album-not-found #play-album-btn,
+#page-album.local-album-page.local-album-not-found #shuffle-album-btn {
+    display: none !important;
+}

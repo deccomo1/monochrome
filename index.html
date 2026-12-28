@@ -2265,18 +2265,42 @@
                                         display: none;
                                         justify-content: space-between;
                                         align-items: center;
+                                        gap: 12px;
+                                        flex-wrap: wrap;
                                         padding: 10px 20px;
                                     "
                                 >
-                                    <h3>Local Files</h3>
-                                    <button
-                                        id="change-local-folder-btn"
-                                        class="btn-secondary"
-                                        style="font-size: 0.8rem; padding: 4px 8px"
-                                    >
-                                        Change Folder
-                                    </button>
+                                    <div class="local-files-header-info">
+                                        <h3>Local Files</h3>
+                                        <span id="local-files-summary" class="local-files-summary"></span>
+                                    </div>
+                                    <div class="local-files-header-actions">
+                                        <div
+                                            class="local-view-toggle"
+                                            role="group"
+                                            aria-label="Local library view"
+                                        >
+                                            <button
+                                                type="button"
+                                                class="local-view-btn active"
+                                                data-local-view="albums"
+                                            >
+                                                Albums
+                                            </button>
+                                            <button type="button" class="local-view-btn" data-local-view="songs">
+                                                Songs
+                                            </button>
+                                        </div>
+                                        <button
+                                            id="change-local-folder-btn"
+                                            class="btn-secondary"
+                                            style="font-size: 0.8rem; padding: 4px 8px"
+                                        >
+                                            Change Folder
+                                        </button>
+                                    </div>
                                 </div>
+                                <div id="local-albums-container" class="card-grid" style="display: none"></div>
                                 <div id="local-files-list"></div>
                             </div>
                         </div>

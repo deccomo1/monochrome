@@ -66,6 +66,7 @@ import {
     SVG_LOG_OUT,
 } from './icons.js';
 import { installCoverRecovery } from './covers.js';
+import { setupLocalAlbumInteractions } from './local-albums.js';
 
 installCoverRecovery();
 
@@ -477,8 +478,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (onlyIfAlreadyScanned && !window.localFilesCache) return;
 
         // Prevent concurrent scans.
-        if (window.localFilesScanInProgress) return;
+        if (window.localFilesScanInProgress) return window.localFilesScanPromise;
         window.localFilesScanInProgress = true;
+        let resolveScan;
+        window.localFilesScanPromise = new Promise((resolve) => {
+            resolveScan = resolve;
+        });
 
         try {
             const handle = await db.getSetting('local_folder_handle');
@@ -496,7 +501,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (permission !== 'granted') return;
             }
 
-            async function scanBrowser(dirHandle) {
+            async function scanBrowser(dirHandle, folderParts = []) {
                 for await (const entry of dirHandle.values()) {
                     if (entry.kind === 'file') {
                         const name = entry.name.toLowerCase();
@@ -510,11 +515,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const file = await entry.getFile();
                             const metadata = await readTrackMetadata(file);
                             metadata.id = `local-${idCounter++}-${file.name}`;
+                            metadata.folder = folderParts.join('/');
                             tracks.push(metadata);
-                            UIRenderer.instance.renderLocalFiles(document.getElementById('library-local-container'));
                         }
                     } else if (entry.kind === 'directory') {
-                        await scanBrowser(entry);
+                        await scanBrowser(entry, [...folderParts, entry.name]);
                     }
                 }
             }
@@ -525,6 +530,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             UIRenderer.instance.renderLocalFiles(document.getElementById('library-local-container'));
         } finally {
             window.localFilesScanInProgress = false;
+            resolveScan?.(window.localFilesCache);
+            window.localFilesScanPromise = null;
         }
 
         return window.localFilesCache;
@@ -620,6 +627,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         scrobbler
     );
     initializeUIInteractions(Player.instance, MusicAPI.instance, UIRenderer.instance);
+    setupLocalAlbumInteractions(Player.instance, UIRenderer.instance);
     initializeKeyboardShortcuts(Player.instance, audioPlayer);
 
     // Restore UI state for the current track (like button, theme)

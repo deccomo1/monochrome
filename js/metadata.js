@@ -159,6 +159,15 @@ export async function readTrackMetadata(file, { filename = file?.name || 'Unknow
         isLocal: true,
         file: file,
         id: `local-${filename}-${file.lastModified}`,
+        // Album grouping metadata (kept separate from album.id, which is an API id)
+        folder: '',
+        albumArtist: null,
+        hasAlbumTag: false,
+        trackNumber: null,
+        discNumber: null,
+        volumeNumber: 1,
+        totalTracks: null,
+        totalDiscs: null,
     };
 
     try {
@@ -178,6 +187,13 @@ export async function readTrackMetadata(file, { filename = file?.name || 'Unknow
 
             metadata.album.title = data.albumTitle || metadata.album.title;
             metadata.album.releaseDate = data.releaseDate || metadata.album.releaseDate;
+            metadata.hasAlbumTag = Boolean(data.albumTitle);
+            metadata.albumArtist = data.albumArtist || null;
+            metadata.trackNumber = data.trackNumber || null;
+            metadata.discNumber = data.discNumber || null;
+            metadata.volumeNumber = data.discNumber || 1;
+            metadata.totalTracks = data.totalTracks || null;
+            metadata.totalDiscs = data.totalDiscs || null;
 
             if (data.albumArtist) {
                 metadata.album.artist = { name: data.albumArtist };
