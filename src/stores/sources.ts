@@ -1,13 +1,13 @@
 import { create } from 'zustand';
-import { chosenSource, servedBySource, subscribeSources } from '@/engine/api/source-choice';
+import { chosenChoice, servedBySource, subscribeSources } from '@/engine/api/source-choice';
 
 interface Sources {
-    chosen: typeof chosenSource;
+    chosen: typeof chosenChoice;
     served: typeof servedBySource;
 }
 
 const lookups = (): Sources => ({
-    chosen: (id) => chosenSource(id),
+    chosen: (id) => chosenChoice(id),
     served: (id, source) => servedBySource(id, source),
 });
 

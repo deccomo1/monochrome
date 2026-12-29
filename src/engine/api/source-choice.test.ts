@@ -7,7 +7,9 @@ import type { Track } from '@/engine/types';
 import { prepareListen } from './listen';
 import { playUrl } from './listen-source';
 import {
+    activeChoice,
     activeSource,
+    chosenChoice,
     chosenSource,
     isCurrentSource,
     noteServed,
@@ -80,6 +82,20 @@ describe('source choice', () => {
         setChosenSource(track.id, null);
         expect(chosenSource(track.id)).toBeNull();
         expect(localStorage.getItem('song-sources')).not.toContain(track.id);
+    });
+
+    test('remembers the downloaded copy as a per-song choice without sending it as a stream source', () => {
+        setChosenSource(track.id, 'offline');
+        expect(chosenChoice(track.id)).toBe('offline');
+        expect(chosenSource(track.id)).toBeNull();
+        expect(activeChoice(track.id)).toBe('offline');
+        expect(activeSource(track.id)).toBeNull();
+        expect(JSON.parse(localStorage.getItem('song-sources') ?? '{}')).toMatchObject({ [track.id]: 'offline' });
+        expect(isCurrentSource(track.id, 'auto')).toBe(false);
+        expect(isCurrentSource(track.id, 'newapi')).toBe(false);
+        expect(isCurrentSource(track.id, null)).toBe(true);
+        setChosenSource(track.id, null);
+        expect(chosenChoice(track.id)).toBeNull();
     });
 
     test('goes into the play request together with the failed id', () => {

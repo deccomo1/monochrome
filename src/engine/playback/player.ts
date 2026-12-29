@@ -1,4 +1,4 @@
-import { activeSource, chosenSource, setChosenSource, type SourceKey } from '@/engine/api/source-choice';
+import { activeChoice, chosenChoice, setChosenSource, type SourceChoice } from '@/engine/api/source-choice';
 import { AutomixController } from '@/engine/automix/controller';
 import { audioGraph } from '@/engine/audio/graph';
 import { isIos, isWebKitGtk } from '@/engine/audio/platform';
@@ -234,9 +234,9 @@ export class Player {
         this.pauseOnMute.sync();
     }
 
-    chooseSource(track: Track, source: SourceKey | null): void {
+    chooseSource(track: Track, source: SourceChoice | null): void {
         const core = this.core;
-        if (chosenSource(track.id) === source && activeSource(track.id) === source) return;
+        if (chosenChoice(track.id) === source && activeChoice(track.id) === source) return;
         setChosenSource(track.id, source);
         core.preloader.sourceChanged(track.id);
         if (core.listenRetry?.id === track.id) core.listenRetry = null;
