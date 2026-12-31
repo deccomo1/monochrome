@@ -26,7 +26,7 @@ import { useNowPlaying } from '@/features/player/nowPlayingStore';
 import { PlayerBar } from '@/features/player/PlayerBar';
 import { useEditProfile } from '@/features/profile/editProfileStore';
 import { QueuePanel } from '@/features/queue/QueuePanel';
-import { SharedModals, useAccentSync } from '@/features/shared';
+import { SharedModals, useAccentSync, useCoverPaletteSync } from '@/features/shared';
 import { useThemeSync } from '@/features/theme/theme';
 import { useFontSync } from '@/features/theme/useFontSync';
 import { toggleVisualizerCycle, visualizerNext, visualizerPrev } from '@/features/visualizer/controls';
@@ -165,6 +165,7 @@ export function GlobalMounts() {
     useThemeSync();
     useFontSync();
     useAccentSync();
+    useCoverPaletteSync();
     useLyricsPrefetch();
     usePaletteShortcut();
     useOfflineNotice();

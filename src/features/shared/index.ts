@@ -37,4 +37,4 @@ export { SharedModals } from './SharedModals';
 export { TrackMenu } from './TrackMenu';
 export { playCollection, usePlayCollection } from './usePlayCollection';
 export { clearQueries, invalidateQuery, useQuery, type QueryResult } from './useQuery';
-export { useAccentSync, usePageAccent } from './accent';
+export { useAccentSync, useCoverPaletteSync, usePageAccent } from './accent';

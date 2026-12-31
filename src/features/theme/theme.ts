@@ -11,6 +11,7 @@ import {
 } from '@/engine/theme/model';
 import type { MessageKey } from '@/i18n/keys';
 import { useSetting } from '@/stores/settings';
+import { installLiquidGlassRuntime } from './liquidGlass';
 
 export const THEME_LABELS: Record<Theme, MessageKey> = {
     system: 'settings.appearance.theme.options.system',
@@ -156,15 +157,18 @@ export const useThemeSync = (): void => {
         root.setAttribute('data-theme', theme);
         const cleanup = theme === 'custom' ? applyThemeSpec(spec) : null;
         let cssTag: HTMLStyleElement | null = null;
+        let glassCleanup: (() => void) | null = null;
         if (theme === 'custom' && css.trim()) {
             cssTag = document.createElement('style');
             cssTag.dataset.themeCss = '';
             cssTag.textContent = cssThemeStylesheet(css);
             document.head.append(cssTag);
+            glassCleanup = installLiquidGlassRuntime();
         }
         const background = getComputedStyle(root).getPropertyValue('--color-bg').trim();
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
         return () => {
+            glassCleanup?.();
             cleanup?.();
             cssTag?.remove();
         };
