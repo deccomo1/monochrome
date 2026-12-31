@@ -12,6 +12,7 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const STATIC_FILTER_REF = /url\((['"]?)#liquid-glass(?:-[a-z]+)?\1\)/i;
 const MAX_MAP_DIM = 512;
+const MIN_MAP_SHORT_SIDE = 32;
 const LUT_STEPS = 256;
 const IOR = 1.5;
 const DEFAULT_THICKNESS_RATIO = 0.8;
@@ -100,7 +101,10 @@ const resolveRadius = (value: string, width: number, height: number): number => 
 const buildMap = (geometry: GlassGeometry): { url: string; maxShift: number } => {
     const { width, height, radii, bezel, thickness } = geometry;
     const optics = opticsFor(bezel, thickness);
-    const scale = Math.min(1, MAX_MAP_DIM / Math.max(width, height));
+    const scale = Math.min(
+        1,
+        Math.max(MAX_MAP_DIM / Math.max(width, height), MIN_MAP_SHORT_SIDE / Math.min(width, height))
+    );
     const mw = Math.max(1, Math.round(width * scale));
     const mh = Math.max(1, Math.round(height * scale));
     const canvas = document.createElement('canvas');

@@ -106,6 +106,18 @@ const applyCoverPalette = (palette: VibrantPalette | null, light: boolean) => {
     root.setProperty('--cover-on-accent', primary.onAccent);
 };
 
+const applyCoverArt = (src: string | null) => {
+    const root = document.documentElement;
+    if (!src) {
+        root.style.removeProperty('--cover-art-url');
+        root.removeAttribute('data-cover-backdrop');
+        return;
+    }
+    const escaped = src.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, '');
+    root.style.setProperty('--cover-art-url', `url("${escaped}")`);
+    root.setAttribute('data-cover-backdrop', '');
+};
+
 export const useAccentSync = (): void => {
     const enabled = useSetting('dynamicColor');
     const page = usePageAccentStore((state) => state.src);
@@ -131,6 +143,7 @@ export const useCoverPaletteSync = (): void => {
     const { light } = useResolvedTheme();
 
     useEffect(() => {
+        applyCoverArt(enabled ? cover : null);
         if (!enabled || !cover) {
             applyCoverPalette(null, light);
             return;
