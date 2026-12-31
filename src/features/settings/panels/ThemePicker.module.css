@@ -207,3 +207,7 @@
 .searchRow > :first-child {
     flex: 1;
 }
+
+.fileInput {
+    display: none;
+}

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Download, Save, Search, Trash2, UploadCloud } from 'lucide-react';
+import { Check, Download, Save, Search, Trash2, Upload, UploadCloud } from 'lucide-react';
 import type { MessageKey } from '@/i18n/keys';
 import { THEMES } from '@/engine/storage/settings-schema';
+import { MAX_CSS_THEME_BYTES, parseCssTheme, type SavedCssTheme } from '@/engine/theme/css';
 import {
     CARD_SIZES,
     COLOR_KEYS,
@@ -442,16 +443,60 @@ export function ThemePicker() {
     const { t } = useTranslation();
     const [active, setTheme] = useSettingState('theme');
     const [, setSpec] = useSettingState('themeSpec');
+    const [themeCss, setThemeCss] = useSettingState('themeCss');
+    const [cssThemes, setCssThemes] = useSettingState('cssThemes');
     const [saved, setSaved] = useSettingState('savedThemes');
     const spec = useActiveThemeSpec();
     const custom = active === 'custom';
     const signedIn = useAuth((state) => state.user !== null);
     const [publishing, setPublishing] = useState(false);
     const [version, setVersion] = useState(0);
+    const cssInput = useRef<HTMLInputElement>(null);
 
     const apply = (next: ThemeSpec) => {
         setSpec(validateTheme(next));
+        setThemeCss('');
         setTheme('custom');
+    };
+    const applyCssTheme = (item: SavedCssTheme) => {
+        const parsed = parseCssTheme(item.css, item.name);
+        if (!parsed) {
+            toast.error(t(key('importFailed')));
+            return;
+        }
+        setSpec(parsed.spec);
+        setThemeCss(item.css);
+        setTheme('custom');
+    };
+    const importCss = async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        if (file.size > MAX_CSS_THEME_BYTES) {
+            toast.error(t(key('importTooLarge')));
+            return;
+        }
+        let css: string;
+        try {
+            css = await file.text();
+        } catch {
+            toast.error(t(key('importFailed')));
+            return;
+        }
+        const parsed = parseCssTheme(css, file.name);
+        if (!parsed) {
+            toast.error(t(key('importFailed')));
+            return;
+        }
+        const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `css-${Date.now()}`;
+        const item: SavedCssTheme = { id, name: parsed.spec.name, css: parsed.css };
+        setCssThemes(
+            [item, ...cssThemes.filter((other) => other.name.toLowerCase() !== item.name.toLowerCase())].slice(0, 50)
+        );
+        setSpec(parsed.spec);
+        setThemeCss(parsed.css);
+        setTheme('custom');
+        toast.success(t(key('imported'), { name: item.name }));
     };
     const save = (next: ThemeSpec) => {
         const list = saved.filter((item) => item.name !== next.name);
@@ -487,13 +532,53 @@ export function ThemePicker() {
                 ))}
             </div>
 
+            <div className={styles.actions}>
+                <Button size="sm" onClick={() => cssInput.current?.click()} icon={<Upload size={14} />}>
+                    {t(key('importCss'))}
+                </Button>
+                <input
+                    ref={cssInput}
+                    type="file"
+                    accept=".css,text/css"
+                    className={styles.fileInput}
+                    onChange={(event) => void importCss(event)}
+                />
+            </div>
+            <p className={styles.hint}>{t(key('importCssHint'))}</p>
+
+            {cssThemes.length > 0 && (
+                <>
+                    <h4 className={styles.heading}>{t(key('cssThemes'))}</h4>
+                    <div className={styles.cards}>
+                        {cssThemes.map((item) => {
+                            const itemSpec =
+                                parseCssTheme(item.css, item.name)?.spec ?? validateTheme({ name: item.name });
+                            const itemActive = custom && themeCss === item.css;
+                            return (
+                                <ThemeCard
+                                    key={item.id}
+                                    spec={itemSpec}
+                                    active={itemActive}
+                                    onApply={() => applyCssTheme(item)}
+                                    onDelete={() => {
+                                        setCssThemes(cssThemes.filter((other) => other.id !== item.id));
+                                        if (itemActive) setThemeCss('');
+                                    }}
+                                    deleteLabel={t(key('delete'))}
+                                />
+                            );
+                        })}
+                    </div>
+                </>
+            )}
+
             <h4 className={styles.heading}>{t(key('gallery'))}</h4>
             <div className={styles.cards}>
                 {THEME_PRESETS.map((preset) => (
                     <ThemeCard
                         key={preset.name}
                         spec={preset}
-                        active={custom && sameTheme(preset, spec)}
+                        active={custom && !themeCss && sameTheme(preset, spec)}
                         onApply={() => apply(preset)}
                     />
                 ))}
@@ -507,7 +592,7 @@ export function ThemePicker() {
                             <ThemeCard
                                 key={item.name}
                                 spec={validateTheme(item)}
-                                active={custom && sameTheme(validateTheme(item), spec)}
+                                active={custom && !themeCss && sameTheme(validateTheme(item), spec)}
                                 onApply={() => apply(item)}
                                 onDelete={() => setSaved(saved.filter((other) => other !== item))}
                             />
@@ -537,7 +622,13 @@ export function ThemePicker() {
                                 {t(key('signInToPublish'))}
                             </ButtonLink>
                         )}
-                        <Button size="sm" onClick={() => setSpec(null)}>
+                        <Button
+                            size="sm"
+                            onClick={() => {
+                                setSpec(null);
+                                setThemeCss('');
+                            }}
+                        >
                             {t('common.actions.reset')}
                         </Button>
                     </div>
@@ -545,7 +636,7 @@ export function ThemePicker() {
             )}
 
             <Community
-                active={custom ? spec : null}
+                active={custom && !themeCss ? spec : null}
                 version={version}
                 onApply={(next) => {
                     save(next);
@@ -555,7 +646,7 @@ export function ThemePicker() {
             {signedIn && (
                 <Published
                     version={version}
-                    active={custom ? spec : null}
+                    active={custom && !themeCss ? spec : null}
                     onApply={apply}
                     onChange={() => setVersion((v) => v + 1)}
                 />

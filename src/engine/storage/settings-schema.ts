@@ -6,6 +6,7 @@ import { defineSetting, type SettingDef } from './settings';
 import { DEFAULT_SHORTCUTS, type Shortcut, type ShortcutAction } from './shortcuts-schema';
 import type { StoredTrack } from './stored';
 import type { ThemeSpec } from '@/engine/theme/model';
+import { normalizeSavedCssThemes, type SavedCssTheme } from '@/engine/theme/css';
 
 const flag = (key: string, fallback: boolean | (() => boolean), legacyKey?: string) =>
     defineSetting({ key, codec: bool, fallback, legacyKey });
@@ -188,6 +189,13 @@ export const PORTABLE_SETTINGS = {
         key: 'monochrome-saved-themes',
         codec: json<ThemeSpec[]>(),
         fallback: [],
+    }),
+    themeCss: text('monochrome-theme-css', ''),
+    cssThemes: defineSetting<SavedCssTheme[]>({
+        key: 'monochrome-css-themes',
+        codec: json<SavedCssTheme[]>(),
+        fallback: [],
+        normalize: normalizeSavedCssThemes,
     }),
     fullscreenCoverNoRound: flag('fullscreen-cover-no-round', true),
     fullscreenCoverTilt: flag('fullscreen-cover-vanilla-tilt', true),

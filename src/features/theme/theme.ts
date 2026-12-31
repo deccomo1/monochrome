@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { DEFAULT_CUSTOM_THEME, type CustomTheme, type Theme } from '@/engine/storage/settings-schema';
+import { cssThemeStylesheet } from '@/engine/theme/css';
 import {
     googleFontStylesheet,
     luminance,
@@ -148,13 +149,24 @@ export const useResolvedTheme = (): { theme: Exclude<Theme, 'system'>; light: bo
 export const useThemeSync = (): void => {
     const { theme } = useResolvedTheme();
     const spec = useActiveThemeSpec();
+    const css = useSetting('themeCss');
 
     useLayoutEffect(() => {
         const root = document.documentElement;
         root.setAttribute('data-theme', theme);
         const cleanup = theme === 'custom' ? applyThemeSpec(spec) : null;
+        let cssTag: HTMLStyleElement | null = null;
+        if (theme === 'custom' && css.trim()) {
+            cssTag = document.createElement('style');
+            cssTag.dataset.themeCss = '';
+            cssTag.textContent = cssThemeStylesheet(css);
+            document.head.append(cssTag);
+        }
         const background = getComputedStyle(root).getPropertyValue('--color-bg').trim();
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
-        return () => cleanup?.();
-    }, [theme, spec]);
+        return () => {
+            cleanup?.();
+            cssTag?.remove();
+        };
+    }, [theme, spec, css]);
 };
