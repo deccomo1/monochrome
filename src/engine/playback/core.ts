@@ -340,8 +340,9 @@ export class PlayerCore {
 
     refreshServedQuality(stream: StreamInfo): void {
         if (stream.probe || (!stream.listenId && !isDeviceMediaUrl(stream.url))) return;
-        void probeStream(stream.url, stream.sourceUrl).then((probe) => {
-            if (!probe || this.stream !== stream) return;
+        void probeStream(stream.url, stream.sourceUrl).then((reply) => {
+            if (!reply || this.stream !== stream) return;
+            const probe = stream.source === 'spectrima' ? { ...reply, source: 'Spectrima' } : reply;
             stream.probe = probe;
             if (this.track && stream.source) noteServed(this.track.id, stream.source, servedLabel(probe));
             if (probe.channels) audioGraph.setChannelCount(probe.channels);
