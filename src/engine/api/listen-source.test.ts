@@ -41,6 +41,7 @@ afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     localStorage.clear();
+    delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 });
 
 describe('playUrl', () => {
@@ -65,7 +66,39 @@ describe('requestPlay', () => {
         });
     });
 
-    test('stops at a 404', async () => {
+    test('checks Spectrima automatically when the jukebox has no source', async () => {
+        const invoke = vi.fn(async () => ({
+            url: '/api/media/audio/tok',
+            rid: 'sr1',
+            quality: 'lossless',
+            source: 'Neon',
+        }));
+        (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = { invoke };
+        const { asked } = serve([Response.json({ error: 'NOT_AVAILABLE' }, { status: 404 })]);
+        const descriptor = await requestPlay(ID, 'LOSSLESS', { attempt: 1 });
+        expect(invoke).toHaveBeenCalledWith('spectrima_play', { id: ID, quality: 'lossless' });
+        expect(asked).toHaveLength(1);
+        expect(descriptor).toMatchObject({
+            only: null,
+            source: 'Spectrima',
+            quality: 'LOSSLESS',
+            qualityRequested: 'LOSSLESS',
+            attempt: 1,
+        });
+        const url = new URL(descriptor.url);
+        expect(`${url.origin}${url.pathname}`).toBe('https://api.jukebox.work/v2/media');
+        expect(url.searchParams.get('u')).toBe('https://api.spectrima.org/api/media/audio/tok');
+    });
+
+    test('an explicit source keeps Spectrima out of the automatic fallback', async () => {
+        const invoke = vi.fn(async () => ({ url: '/api/media/audio/tok', quality: 'lossless' }));
+        (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = { invoke };
+        serve([Response.json({ error: 'NOT_AVAILABLE' }, { status: 404 })]);
+        await expect(requestPlay(ID, 'LOSSLESS', { only: 'fallback' })).rejects.toMatchObject({ code: 'NO_SOURCE' });
+        expect(invoke).not.toHaveBeenCalled();
+    });
+
+    test('stops at a 404 when Spectrima cannot supply the track either', async () => {
         const { asked } = serve([Response.json({ error: 'NOT_AVAILABLE' }, { status: 404 })]);
         await expect(requestPlay(ID, 'LOSSLESS')).rejects.toMatchObject({ code: 'NO_SOURCE' });
         expect(asked).toHaveLength(1);

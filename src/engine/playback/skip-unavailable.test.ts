@@ -32,6 +32,7 @@ const stream = (id: string): StreamInfo => ({
     rid: null,
     attempt: 0,
     quality: null,
+    provider: null,
     crossfadable: true,
     probe: null,
     preloader: null,

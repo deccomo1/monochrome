@@ -172,6 +172,28 @@ describe('source choice', () => {
         expect(activeSource(track.id)).toBeNull();
     });
 
+    test('Automatic checks Spectrima when the jukebox has no source', async () => {
+        const invoke = vi.fn(async () => ({
+            url: '/api/media/audio/tok',
+            quality: 'lossless',
+            source: 'Neon',
+        }));
+        mockTauri(invoke);
+        const asked = serve(() => missing());
+        const listen = await prepareListen(track, 'LOSSLESS');
+        expect(asked).toHaveLength(1);
+        expect(listen).toMatchObject({ only: null, source: 'Spectrima', quality: 'LOSSLESS' });
+        expect(chosenSource(track.id)).toBeNull();
+    });
+
+    test('Automatic downloads also check Spectrima when the jukebox has no source', async () => {
+        mockTauri(async () => ({ url: '/api/media/audio/tok', quality: 'lossless', source: 'Neon' }));
+        serve(() => missing());
+        const fetched = await fetchListen(track.id, 'LOSSLESS', {});
+        expect(fetched.descriptor).toMatchObject({ only: null, source: 'Spectrima', quality: 'LOSSLESS' });
+        expect(fetched.response.ok).toBe(true);
+    });
+
     test('falls back to Automatic once, says so, and keeps the choice', async () => {
         const asked = serve((only) => (only ? missing() : play('auto')));
         const told = vi.fn();

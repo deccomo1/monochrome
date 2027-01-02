@@ -41,7 +41,7 @@ const playError = (error: unknown): NoSourceError => {
 export const requestSpectrimaPlay = async (
     id: string,
     quality: Quality,
-    { attempt = 0, signal }: { attempt?: number; signal?: AbortSignal } = {}
+    { attempt = 0, signal, automatic = false }: { attempt?: number; signal?: AbortSignal; automatic?: boolean } = {}
 ): Promise<ListenDescriptor> => {
     signal?.throwIfAborted();
     const q = qualityParam(quality);
@@ -79,7 +79,7 @@ export const requestSpectrimaPlay = async (
         attempt,
         rid: null,
         source: 'Spectrima',
-        only: 'spectrima',
+        only: automatic ? null : 'spectrima',
         qualityRequested: quality,
         quality: servedQuality(reply, quality),
         playbackType: 'direct',

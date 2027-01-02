@@ -18,6 +18,7 @@ export interface StreamInfo {
     rid: string | null;
     attempt: number;
     quality: Quality | null;
+    provider: string | null;
     crossfadable: boolean;
     probe: StreamProbe | null;
     preloader: HTMLAudioElement | null;
@@ -31,6 +32,7 @@ const directInfo = (url: string): StreamInfo => ({
     rid: null,
     attempt: 0,
     quality: null,
+    provider: null,
     crossfadable: false,
     probe: null,
     preloader: null,
@@ -114,6 +116,7 @@ export const resolveStream = async (
         rid: descriptor.rid,
         attempt: descriptor.attempt,
         quality: descriptor.quality,
+        provider: descriptor.source ?? null,
         crossfadable: true,
         probe: null,
         preloader: null,

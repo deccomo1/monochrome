@@ -751,7 +751,8 @@ export class AutomixController {
         this.check(job);
         const owned = !!info.listenId || (/^https?:/.test(source) && !isDeviceMediaUrl(source));
         const url = owned ? await createMediaUrl(blob) : source;
-        const probe = info.probe ?? (info.listenId ? await probeStream(source, info.sourceUrl) : null);
+        const rawProbe = info.probe ?? (info.listenId ? await probeStream(source, info.sourceUrl) : null);
+        const probe = rawProbe && info.provider === 'Spectrima' ? { ...rawProbe, source: 'Spectrima' } : rawProbe;
         const stream: StreamInfo = { ...info, url, listenId: null, attempt: 0, probe, preloader: null };
         const entry = { blob, url, owned, stream, transient: false };
         this.blobs.set(job.b.id, entry);

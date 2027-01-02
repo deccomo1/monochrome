@@ -93,13 +93,11 @@ const servedQuality = (reply: PlayReply, requested: Quality): Quality => {
     return requested;
 };
 
-export const requestPlay = async (
+const requestBackendPlay = async (
     id: string,
     quality: Quality,
     { attempt = 0, failed = null, only = null, signal }: ListenOptions = {}
 ): Promise<ListenDescriptor> => {
-    const chosen = only ?? getSetting(SETTINGS.sourceLock);
-    if (chosen === 'spectrima') return requestSpectrimaPlay(id, quality, { attempt, ...(signal ? { signal } : {}) });
     await ensurePlaybackSession();
     const sourceUrl = playUrl(id, quality, failed, only);
     let waits = 0;
@@ -149,6 +147,30 @@ export const requestPlay = async (
             continue;
         }
         throw new NoSourceError(`Play failed: ${response.status}`);
+    }
+};
+
+export const requestPlay = async (
+    id: string,
+    quality: Quality,
+    { attempt = 0, failed = null, only = null, signal }: ListenOptions = {}
+): Promise<ListenDescriptor> => {
+    const chosen = only ?? getSetting(SETTINGS.sourceLock);
+    if (chosen === 'spectrima') return requestSpectrimaPlay(id, quality, { attempt, ...(signal ? { signal } : {}) });
+    try {
+        return await requestBackendPlay(id, quality, { attempt, failed, only, signal });
+    } catch (error) {
+        if (chosen || signal?.aborted || isAbortError(error)) throw error;
+        try {
+            return await requestSpectrimaPlay(id, quality, {
+                attempt,
+                ...(signal ? { signal } : {}),
+                automatic: true,
+            });
+        } catch (spectrimaError) {
+            if (signal?.aborted) throw spectrimaError;
+            throw error;
+        }
     }
 };
 
