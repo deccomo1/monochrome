@@ -4,8 +4,9 @@ import { SETTINGS } from '../storage/settings-schema';
 import { delay, isAbortError } from '@/lib/async';
 import { NoSourceError } from './errors';
 import { API_ROOT, type RequestOptions } from './http';
-import type { SourceKey } from './source-choice';
+import { isBackendSource, type SourceKey } from './source-choice';
 import { clearPlaybackSession, ensurePlaybackSession, withPlaybackSession } from './session';
+import { requestSpectrimaPlay } from './spectrima';
 
 const MAX_ATTEMPTS = 3;
 const RATE_LIMIT_WAITS = 6;
@@ -45,7 +46,7 @@ export const playUrl = (
     const params = new URLSearchParams({ q: qualityParam(quality) });
     if (failed) params.set('failed', failed);
     const only = choice ?? getSetting(SETTINGS.sourceLock);
-    if (only) params.set('only', only);
+    if (only && isBackendSource(only)) params.set('only', only);
     return `${PLAY_ROOT}/${encodeURIComponent(id)}?${params}`;
 };
 
@@ -97,6 +98,8 @@ export const requestPlay = async (
     quality: Quality,
     { attempt = 0, failed = null, only = null, signal }: ListenOptions = {}
 ): Promise<ListenDescriptor> => {
+    const chosen = only ?? getSetting(SETTINGS.sourceLock);
+    if (chosen === 'spectrima') return requestSpectrimaPlay(id, quality, { attempt, ...(signal ? { signal } : {}) });
     await ensurePlaybackSession();
     const sourceUrl = playUrl(id, quality, failed, only);
     let waits = 0;

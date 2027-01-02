@@ -56,7 +56,7 @@ export const DEFAULT_CUSTOM_THEME: CustomTheme = {
     highlight: '#ffffff',
 };
 
-const SOURCE_LOCKS = ['newapi', 'fallback', 'fallback2', 'index'] as const;
+const SOURCE_LOCKS = ['newapi', 'fallback', 'fallback2', 'index', 'spectrima'] as const;
 type SourceLock = (typeof SOURCE_LOCKS)[number] | '';
 
 export const SIDEBAR_ITEMS = [

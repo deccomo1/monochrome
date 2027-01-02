@@ -115,6 +115,7 @@ export const systemTab: SettingsTab = {
                         { value: 'fallback', label: literal('Source 2') },
                         { value: 'fallback2', label: literal('Source 3') },
                         { value: 'index', label: literal('Source 4') },
+                        { value: 'spectrima', label: literal('Spectrima') },
                     ],
                 },
                 {

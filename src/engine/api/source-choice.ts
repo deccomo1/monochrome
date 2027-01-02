@@ -2,9 +2,13 @@ import { readJson, writeJson } from '@/engine/storage/local';
 import type { Id } from '@/engine/types';
 import { NoSourceError } from './errors';
 
-export const SOURCE_KEYS = ['newapi', 'fallback', 'fallback2', 'index'] as const;
+export const BACKEND_SOURCE_KEYS = ['newapi', 'fallback', 'fallback2', 'index'] as const;
+export const SOURCE_KEYS = [...BACKEND_SOURCE_KEYS, 'spectrima'] as const;
 
+export type BackendSourceKey = (typeof BACKEND_SOURCE_KEYS)[number];
 export type SourceKey = (typeof SOURCE_KEYS)[number];
+export const isBackendSource = (source: SourceKey): source is BackendSourceKey =>
+    (BACKEND_SOURCE_KEYS as readonly SourceKey[]).includes(source);
 export type SourceChoice = SourceKey | 'offline';
 export type StreamSource = SourceKey | 'auto';
 

@@ -5,7 +5,7 @@ import { Preloader } from '@/engine/playback/preload';
 import type { StreamInfo } from '@/engine/playback/stream';
 import type { Track } from '@/engine/types';
 import { prepareListen } from './listen';
-import { playUrl } from './listen-source';
+import { fetchListen, playUrl } from './listen-source';
 import {
     activeChoice,
     activeSource,
@@ -26,6 +26,7 @@ const serve = (reply: (only: string | null, url: URL) => Response) => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const url = new URL(String(input), 'https://app.test');
         if (url.pathname === '/session') return Response.json({ session: 's', expires: 4_000_000_000 });
+        if (url.pathname === '/v2/media') return new Response(new Uint8Array(64));
         if (url.pathname.startsWith('/a/')) return new Response(new Uint8Array(64));
         if (!url.pathname.startsWith('/v2/play/')) return new Response(null, { status: 404 });
         asked.push(url);
@@ -71,7 +72,12 @@ beforeEach(() => {
 afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+    delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 });
+
+const mockTauri = (invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>) => {
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = { invoke };
+};
 
 describe('source choice', () => {
     test('is remembered per song and cleared by Automatic', () => {
@@ -119,6 +125,51 @@ describe('source choice', () => {
         const listen = await prepareListen(track, 'LOW');
         expect(listen).toMatchObject({ only: 'index', url: 'https://node.test/a/index' });
         expect(asked.map((url) => url.searchParams.get('only'))).toEqual(['index']);
+    });
+
+    test('keeps the Spectrima key out of jukebox play URLs', () => {
+        const url = new URL(playUrl('1', 'LOSSLESS', null, 'spectrima'));
+        expect(url.searchParams.has('only')).toBe(false);
+    });
+
+    test('plays from Spectrima through the desktop bridge and shields its media', async () => {
+        const invoke = vi.fn(async () => ({
+            url: '/api/media/audio/tok',
+            rid: 'r1',
+            quality: 'lossless',
+            source: 'Neon',
+        }));
+        mockTauri(invoke);
+        const asked = serve(() => missing());
+        setChosenSource(track.id, 'spectrima');
+        const listen = await prepareListen(track, 'LOSSLESS');
+        expect(invoke).toHaveBeenCalledWith('spectrima_play', { id: track.id, quality: 'lossless' });
+        expect(asked).toHaveLength(0);
+        expect(listen).toMatchObject({ only: 'spectrima', source: 'Spectrima', quality: 'LOSSLESS', rid: null });
+        const url = new URL(listen.url);
+        expect(`${url.origin}${url.pathname}`).toBe('https://api.jukebox.work/v2/media');
+        expect(url.searchParams.get('u')).toBe('https://api.spectrima.org/api/media/audio/tok');
+        expect(url.searchParams.get('s')).toBe('s');
+    });
+
+    test('fetches Spectrima streams through the proxied media URL', async () => {
+        mockTauri(async () => ({ url: '/api/media/audio/tok', quality: 'lossless', source: 'Neon' }));
+        serve(() => missing());
+        const fetched = await fetchListen(track.id, 'LOSSLESS', { only: 'spectrima' });
+        expect(fetched.descriptor).toMatchObject({ only: 'spectrima', quality: 'LOSSLESS' });
+        expect(fetched.response.ok).toBe(true);
+    });
+
+    test('falls back to Automatic when Spectrima is missing', async () => {
+        mockTauri(async () => {
+            throw 'Play failed: 404';
+        });
+        const asked = serve((only) => play(only ?? 'auto'));
+        setChosenSource(track.id, 'spectrima');
+        const listen = await prepareListen(track, 'LOW');
+        expect(listen).toMatchObject({ only: null, url: 'https://node.test/a/auto' });
+        expect(asked.map((url) => url.searchParams.get('only'))).toEqual([null]);
+        expect(activeSource(track.id)).toBeNull();
     });
 
     test('falls back to Automatic once, says so, and keeps the choice', async () => {

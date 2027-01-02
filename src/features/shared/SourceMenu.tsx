@@ -7,6 +7,7 @@ import type { Track } from '@/engine/types';
 import { useOfflineProbe, useOfflineStatus } from '@/stores/offline';
 import { useSources } from '@/stores/sources';
 import { MenuItem, MenuSeparator, MenuSubmenu } from '@/ui';
+import { sourceName } from './sourceName';
 
 export function SourceMenu({ track }: { track: Track }) {
     const { t } = useTranslation();
@@ -32,7 +33,7 @@ export function SourceMenu({ track }: { track: Track }) {
                     hint={served(track.id, source)}
                     onSelect={() => choose(source)}
                 >
-                    {t('shared.source.numbered', { number: SOURCE_KEYS.indexOf(source) + 1 })}
+                    {sourceName(source)}
                 </MenuItem>
             ))}
             {saved && (
