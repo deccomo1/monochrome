@@ -113,6 +113,14 @@ describe('source choice', () => {
         expect(asked).toHaveLength(1);
     });
 
+    test('accepts the fourth (index/Cesium) source choice', async () => {
+        const asked = serve((only) => play(only ?? 'auto'));
+        setChosenSource(track.id, 'index');
+        const listen = await prepareListen(track, 'LOW');
+        expect(listen).toMatchObject({ only: 'index', url: 'https://node.test/a/index' });
+        expect(asked.map((url) => url.searchParams.get('only'))).toEqual(['index']);
+    });
+
     test('falls back to Automatic once, says so, and keeps the choice', async () => {
         const asked = serve((only) => (only ? missing() : play('auto')));
         const told = vi.fn();

@@ -2,7 +2,7 @@ import { readJson, writeJson } from '@/engine/storage/local';
 import type { Id } from '@/engine/types';
 import { NoSourceError } from './errors';
 
-export const SOURCE_KEYS = ['newapi', 'fallback', 'fallback2'] as const;
+export const SOURCE_KEYS = ['newapi', 'fallback', 'fallback2', 'index'] as const;
 
 export type SourceKey = (typeof SOURCE_KEYS)[number];
 export type SourceChoice = SourceKey | 'offline';
